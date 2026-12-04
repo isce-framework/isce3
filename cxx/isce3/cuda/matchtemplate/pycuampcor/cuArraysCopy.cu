@@ -89,20 +89,21 @@ __global__ void cuArraysCopyToBatchWithOffset_kernel(const T_in *imageIn, const 
  * Copy a chunk into a batch of chips with varying offsets/strides
  * @note used to extract chips from a raw secondary image with varying offsets
  * @param image1 Input image as a large chunk
+ * @param nrows1 the number of rows of image1 loaded from the image (the rows below, zeros)
  * @param lda1 the leading dimension of image1, usually, its width inNY
  * @param image2 Output images as a batch of chips
  * @param strideH (varying) offsets along height to extract chips
  * @param strideW (varying) offsets along width to extract chips
  * @param stream cudaStream
  */
-void cuArraysCopyToBatchWithOffset(cuArrays<float2> *image1, const int lda1, cuArrays<float2> *image2,
+void cuArraysCopyToBatchWithOffset(cuArrays<float2> *image1, const int nrows1, const int lda1, cuArrays<float2> *image2,
     const int *offsetH, const int* offsetW, cudaStream_t stream)
 {
     const int nthreads = 16;
     dim3 blockSize(nthreads, nthreads, 1);
     dim3 gridSize(IDIVUP(image2->height,nthreads), IDIVUP(image2->width,nthreads), image2->count);
     cuArraysCopyToBatchWithOffset_kernel<<<gridSize,blockSize, 0 , stream>>> (
-        image1->devData, image1->height, lda1,
+        image1->devData, nrows1, lda1,
         image2->devData, image2->height, image2->width, image2->count,
         offsetH, offsetW);
     getLastCudaError("cuArraysCopyToBatchAbsWithOffset_kernel");
@@ -130,20 +131,21 @@ __global__ void cuArraysCopyToBatchAbsWithOffset_kernel(const float2 *imageIn, c
  * Copy a chunk into a batch of chips with varying offsets/strides
  * @note similar to cuArraysCopyToBatchWithOffset, but take amplitudes instead
  * @param image1 Input image as a large chunk
+ * @param nrows1 the number of rows of image1 loaded from the image (the rows below, zeros)
  * @param lda1 the leading dimension of image1, usually, its width inNY
  * @param image2 Output images as a batch of chips
  * @param strideH (varying) offsets along height to extract chips
  * @param strideW (varying) offsets along width to extract chips
  * @param stream cudaStream
  */
-void cuArraysCopyToBatchAbsWithOffset(cuArrays<float2> *image1, const int lda1, cuArrays<float2> *image2,
+void cuArraysCopyToBatchAbsWithOffset(cuArrays<float2> *image1, const int nrows1, const int lda1, cuArrays<float2> *image2,
     const int *offsetH, const int* offsetW, cudaStream_t stream)
 {
     const int nthreads = 16;
     dim3 blockSize(nthreads, nthreads, 1);
     dim3 gridSize(IDIVUP(image2->height,nthreads), IDIVUP(image2->width,nthreads), image2->count);
     cuArraysCopyToBatchAbsWithOffset_kernel<<<gridSize,blockSize, 0 , stream>>> (
-        image1->devData, image1->height, lda1,
+        image1->devData, nrows1, lda1,
         image2->devData, image2->height, image2->width, image2->count,
         offsetH, offsetW);
     getLastCudaError("cuArraysCopyToBatchAbsWithOffset_kernel");
@@ -153,20 +155,21 @@ void cuArraysCopyToBatchAbsWithOffset(cuArrays<float2> *image1, const int lda1, 
  * Copy a chunk into a batch of chips with varying offsets/strides
  * @note used to load real images
  * @param image1 Input image as a large chunk
+ * @param nrows1 the number of rows of image1 loaded from the image (the rows below, zeros)
  * @param lda1 the leading dimension of image1, usually, its width inNY
  * @param image2 Output images as a batch of chips
  * @param strideH (varying) offsets along height to extract chips
  * @param strideW (varying) offsets along width to extract chips
  * @param stream cudaStream
  */
-void cuArraysCopyToBatchWithOffsetR2C(cuArrays<float> *image1, const int lda1, cuArrays<float2> *image2,
+void cuArraysCopyToBatchWithOffsetR2C(cuArrays<float> *image1, const int nrows1, const int lda1, cuArrays<float2> *image2,
     const int *offsetH, const int* offsetW, cudaStream_t stream)
 {
     const int nthreads = 16;
     dim3 blockSize(nthreads, nthreads, 1);
     dim3 gridSize(IDIVUP(image2->height,nthreads), IDIVUP(image2->width,nthreads), image2->count);
     cuArraysCopyToBatchWithOffset_kernel<<<gridSize,blockSize, 0 , stream>>> (
-        image1->devData, image1->height, lda1,
+        image1->devData, nrows1, lda1,
         image2->devData, image2->height, image2->width, image2->count,
         offsetH, offsetW);
     getLastCudaError("cuArraysCopyToBatchWithOffsetR2C_kernel");

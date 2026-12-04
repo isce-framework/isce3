@@ -16,11 +16,11 @@
 namespace isce3::matchtemplate::pycuampcor {
 
 //in cuArraysCopy.cu: various utilities for copy images file in gpu memory
-void cuArraysCopyToBatchWithOffset(cuArrays<float2> *image1, const int lda1, cuArrays<float2> *image2,
+void cuArraysCopyToBatchWithOffset(cuArrays<float2> *image1, const int nrows1, const int lda1, cuArrays<float2> *image2,
     const int *offsetH, const int* offsetW);
-void cuArraysCopyToBatchAbsWithOffset(cuArrays<float2> *image1, const int lda1, cuArrays<float2> *image2,
+void cuArraysCopyToBatchAbsWithOffset(cuArrays<float2> *image1, const int nrows1, const int lda1, cuArrays<float2> *image2,
     const int *offsetH, const int* offsetW);
-void cuArraysCopyToBatchWithOffsetR2C(cuArrays<float> *image1, const int lda1, cuArrays<float2> *image2,
+void cuArraysCopyToBatchWithOffsetR2C(cuArrays<float> *image1, const int nrows1, const int lda1, cuArrays<float2> *image2,
     const int *offsetH, const int* offsetW);
 
 // same routine name overloaded for different data type

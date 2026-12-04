@@ -317,11 +317,11 @@ void cuAmpcorChunk::loadReferenceChunk()
         //copy the chunk to a batch format (nImages, height, width)
         // if derampMethod = 0 (no deramp), take amplitudes; otherwise, copy complex data
         if(param->derampMethod == 0) {
-            cuArraysCopyToBatchAbsWithOffset(c_referenceChunkRaw, param->referenceChunkWidth[idxChunk],
+            cuArraysCopyToBatchAbsWithOffset(c_referenceChunkRaw, param->referenceChunkHeight[idxChunk], param->referenceChunkWidth[idxChunk],
                 c_referenceBatchRaw, ChunkOffsetDown->devData, ChunkOffsetAcross->devData);
         }
         else {
-            cuArraysCopyToBatchWithOffset(c_referenceChunkRaw, param->referenceChunkWidth[idxChunk],
+            cuArraysCopyToBatchWithOffset(c_referenceChunkRaw, param->referenceChunkHeight[idxChunk], param->referenceChunkWidth[idxChunk],
                 c_referenceBatchRaw, ChunkOffsetDown->devData, ChunkOffsetAcross->devData);
         }
         // deallocate the gpu buffer
@@ -357,11 +357,11 @@ void cuAmpcorChunk::loadSecondaryChunk()
             param->secondaryChunkWidth[idxChunk]);
 
         if(param->derampMethod == 0) {
-            cuArraysCopyToBatchAbsWithOffset(c_secondaryChunkRaw, param->secondaryChunkWidth[idxChunk],
+            cuArraysCopyToBatchAbsWithOffset(c_secondaryChunkRaw, param->secondaryChunkHeight[idxChunk], param->secondaryChunkWidth[idxChunk],
                 c_secondaryBatchRaw, ChunkOffsetDown->devData, ChunkOffsetAcross->devData);
         }
         else {
-            cuArraysCopyToBatchWithOffset(c_secondaryChunkRaw, param->secondaryChunkWidth[idxChunk],
+            cuArraysCopyToBatchWithOffset(c_secondaryChunkRaw, param->secondaryChunkHeight[idxChunk], param->secondaryChunkWidth[idxChunk],
                 c_secondaryBatchRaw, ChunkOffsetDown->devData, ChunkOffsetAcross->devData);
         }
         delete c_secondaryChunkRaw;
