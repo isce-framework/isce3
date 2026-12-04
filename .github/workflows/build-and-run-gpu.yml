@@ -67,9 +67,8 @@ jobs:
           create-args: >-
             ${{ matrix.deps.extra-specs }}
 
-      # Fix missing conda command on macOS
-      - name: macOS conda command fixup
-        if: runner.os == 'macOS'
+      # Install conda into the env; runner images (macOS, ubuntu-26.04+) don't provide it
+      - name: Install conda command
         run: |
           micromamba install conda
 
