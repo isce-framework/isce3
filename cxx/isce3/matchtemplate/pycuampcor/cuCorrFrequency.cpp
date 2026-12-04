@@ -70,9 +70,9 @@ cuFreqCorrelator::~cuFreqCorrelator()
     fftwf_destroy_plan(forwardPlan1);
     fftwf_destroy_plan(forwardPlan2);
     fftwf_destroy_plan(backwardPlan);
-    workFM->deallocate();
-    workFS->deallocate();
-    workT->deallocate();
+    delete workFM;
+    delete workFS;
+    delete workT;
 }
 
 // a = a^* * b
