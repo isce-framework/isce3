@@ -58,12 +58,13 @@ void cuCorrNormalizeSAT(cuArrays<float> *correlation, cuArrays<float> *reference
 
 //in cuOffset.cu: utitilies for determining the max locaiton of cross correlations or the offset
 void cuArraysMaxloc2D(cuArrays<float> *images, cuArrays<int2> *maxloc, cuArrays<float> *maxval);
-void cuSubPixelOffset(cuArrays<int2> *offsetInit, cuArrays<int2> *offsetZoomIn, cuArrays<float2> *offsetFinal,
+void cuSubPixelOffset(cuArrays<int2> *offsetInit, cuArrays<int2> *offsetZoomIn, cuArrays<int2> *zoomInStart,
+                      cuArrays<float2> *offsetFinal,
                       int OverSampleRatioZoomin, int OverSampleRatioRaw,
                       int xHalfRangeInit,  int yHalfRangeInit);
 
-void cuDetermineSecondaryExtractOffset(cuArrays<int2> *maxLoc, cuArrays<int2> *maxLocShift,
-        int xOldRange, int yOldRange, int xNewRange, int yNewRange);
+void cuDetermineSecondaryExtractOffset(cuArrays<int2> *maxLoc, cuArrays<int2> *zoomInStart, cuArrays<int2> *maxLocShift,
+        int xOldRange, int yOldRange, int xNewRange, int yNewRange, int rawFactor);
 
 //in cuCorrTimeDomain.cu: cross correlation in time domain
 void cuCorrTimeDomain(cuArrays<float> *templates, cuArrays<float> *images, cuArrays<float> *results);
