@@ -276,6 +276,9 @@ __global__ void cuCorrNormalize_kernel(
     // see notes above
     float imageSum  = 0.0f;
     float imageSum2 = 0.0f;
+    // the pixel of this thread in the row starting at addr; the threads past the row width
+    // load zeros (their prefix sums are not used, and the last row would read past the end)
+    const auto pixel = [=](int addr) { return tid < imageNY ? imageD[addr + tid] : 0.0f; };
     int iaddr = 0;
     const int windowSize = templateNX*imageNY;
     // iterative till reaching the templateNX row of the secondary window
@@ -283,7 +286,7 @@ __global__ void cuCorrNormalize_kernel(
     while (iaddr < windowSize)
     {
         // cum sum for each row with a width=templateNY
-        const float2 res = partialSums<Nthreads2>(imageD[iaddr + tid], shmem, templateNY);
+        const float2 res = partialSums<Nthreads2>(pixel(iaddr), shmem, templateNY);
         // add to the total, which keeps track of the sum of area for each window
         imageSum  += res.x;
         imageSum2 += res.y;
@@ -303,9 +306,9 @@ __global__ void cuCorrNormalize_kernel(
     while (iaddr < imageSize)
     {
         // the prefix sum of the row removed is recomputed, to be subtracted
-        const float2 res1 = partialSums<Nthreads2>(imageD[iaddr-windowSize + tid], shmem, templateNY);
+        const float2 res1 = partialSums<Nthreads2>(pixel(iaddr-windowSize), shmem, templateNY);
         // the prefix sum of the new row, to be added
-        const float2 res2 = partialSums<Nthreads2>(imageD[iaddr            + tid], shmem, templateNY);
+        const float2 res2 = partialSums<Nthreads2>(pixel(iaddr), shmem, templateNY);
         imageSum  += res2.x - res1.x;
         imageSum2 += res2.y - res1.y;
         // move to next row

@@ -47,16 +47,21 @@ __global__ void cuArraysCorrTime_kernel(
     for (int k = 0; k < NPT; k++)
         corrCoeff[k] = 0.0f;
 
+    // the loads are bounded to the windows: the threads past the row width, and the rows past the
+    // bottom of the secondary window (in the last block when NPT doesn't divide the height of the
+    // correlation surface), load zeros; these values are never used in the sums kept
+    const bool templateCol = tid < templateNY;
+    const bool imageCol = tid < imageNY;
+    int irow = yc;
     int iaddr = yc*imageNY;
 
-
     float img[NPT];
-    for (int k = 0; k < NPT-1; k++, iaddr += imageNY)
-        img[k] = imageD[iaddr];
-    for (int taddr = 0; taddr < templateSize; taddr += templateNY, iaddr += imageNY)
+    for (int k = 0; k < NPT-1; k++, irow++, iaddr += imageNY)
+        img[k] = imageCol && irow < imageNX ? imageD[iaddr] : 0.0f;
+    for (int taddr = 0; taddr < templateSize; taddr += templateNY, irow++, iaddr += imageNY)
     {
-        shTemplate[tid] = templateD[taddr];
-        img     [NPT-1] =    imageD[iaddr];
+        shTemplate[tid] = templateCol ? templateD[taddr] : 0.0f;
+        img     [NPT-1] = imageCol && irow < imageNX ? imageD[iaddr] : 0.0f;
         for (int k = 0; k < NPT; k++)
             shImage[tid + nthreads*k] = img[k];
         for (int k = 0; k < NPT-1; k++)
