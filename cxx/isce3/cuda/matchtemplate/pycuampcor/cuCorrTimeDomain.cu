@@ -114,7 +114,8 @@ void cuCorrTimeDomain(cuArrays<float> *templates,
     const int NPT = 8;
 
 
-    const dim3 grid(nImages, (results->width-1)/NPT+1, 1);
+    // one block per window and per NPT rows of its correlation surface
+    const dim3 grid(nImages, (results->height-1)/NPT+1, 1);
     if      (imageNY <=   64) {
         cuArraysCorrTime_kernel<  64,NPT><<<grid,  64, 0, stream>>>(nImages,
             templates->devData, templates->height, templates->width, templates->size,
