@@ -15,7 +15,14 @@
 #include "debug.h"
 #include "cudaUtil.h"
 #include "float2.h"
+#include <cfloat>
 
+/// the floor of the variance of a secondary patch, relative to the energy (the sum of the squared
+/// values) of its whole secondary window, below which the patch is taken as constant (e.g., the
+/// zeros outside the image or no data) and its normalized correlation as 0: the round-off of the
+/// correlations by FFTs, about FLT_EPSILON log2(N) times the energies, then gives normalized values
+/// below about 1e-4 log2(N) at any amplitude of the images (an absolute floor doesn't)
+constexpr float VARIANCE_FLOOR = (1e4*FLT_EPSILON)*(1e4*FLT_EPSILON);
 
 //in cuArraysCopy.cu: various utilities for copy images file in gpu memory
 void cuArraysCopyToBatch(cuArrays<float2> *image1, cuArrays<float2> *image2, int strideH, int strideW, cudaStream_t stream);

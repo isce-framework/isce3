@@ -268,6 +268,19 @@ __global__ void cuCorrNormalize_kernel(
     templateSum2 = sumReduceBlock<Nthreads>(templateSum2, shmem);
     __syncthreads();
 
+    // the floor of the variances of the secondary patches, relative to the energy of the
+    // secondary window: 0 where a patch is constant (or the reference)
+    float imageEnergy = 0.0f;
+    for (int i = tid; i < imageSize; i += Nthreads) {
+        const float v = imageD[i];
+        imageEnergy += v*v;
+    }
+    const float varianceFloor = VARIANCE_FLOOR*sumReduceBlock<Nthreads>(imageEnergy, shmem);
+    const auto normalize = [=](float corr, float sum, float sum2) {
+        const float variance = sum2 - sum*sum*templateCoeff;
+        return (variance > varianceFloor && templateSum2 > 0) ? corr*rsqrtf(variance*templateSum2) : 0.0f;
+    };
+
     // reset shared memory value
     shmem[tid] = shmem[tid + Nthreads] = shmem[tid + 2*Nthreads] = 0.0f;
     __syncthreads();
@@ -297,10 +310,8 @@ __global__ void cuCorrNormalize_kernel(
     // normalize the first row of the correlation surface
     if (tid < resultNY)
     {
-        // normalizing factor
-        const float norm2 = (imageSum2 - imageSum*imageSum*templateCoeff)*templateSum2;
         // normalize the correlation surface
-        resultD[tid] *= rsqrtf(norm2 + FLT_EPSILON);
+        resultD[tid] = normalize(resultD[tid], imageSum, imageSum2);
     }
     // iterative over the rest rows
     while (iaddr < imageSize)
@@ -318,8 +329,7 @@ __global__ void cuCorrNormalize_kernel(
         {
             const int ix = iaddr/imageNY; // get row index
             const int addr = (ix-templateNX)*resultNY; // get the correlation surface row index
-            const float norm2 = (imageSum2 - imageSum*imageSum*templateCoeff)*templateSum2;
-            resultD[addr + tid] *= rsqrtf(norm2 + FLT_EPSILON);
+            resultD[addr + tid] = normalize(resultD[addr + tid], imageSum, imageSum2);
         }
     }
 }
