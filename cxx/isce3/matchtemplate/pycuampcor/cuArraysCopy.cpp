@@ -31,12 +31,13 @@ namespace isce3::matchtemplate::pycuampcor {
  * Copy a chunk into a batch of chips with varying offsets/strides
  * @note used to extract chips from a raw secondary image with varying offsets
  * @param image1 Input image as a large chunk
+ * @param nrows1 the number of rows of image1 loaded from the image (the rows below, zeros)
  * @param lda1 the leading dimension of image1, usually, its width inNY
  * @param image2 Output images as a batch of chips
  * @param strideH (varying) offsets along height to extract chips
  * @param strideW (varying) offsets along width to extract chips
  */
-void cuArraysCopyToBatchWithOffset(cuArrays<float2> *image1, const int lda1, cuArrays<float2> *image2,
+void cuArraysCopyToBatchWithOffset(cuArrays<float2> *image1, const int nrows1, const int lda1, cuArrays<float2> *image2,
     const int *offsetH, const int* offsetW)
 {
     const int inNY = lda1;
@@ -47,7 +48,7 @@ void cuArraysCopyToBatchWithOffset(cuArrays<float2> *image1, const int lda1, cuA
     const int outNX = image2->height;
     const int outNY = image2->width;
 
-    const int inNX = image1->height;
+    const int inNX = nrows1;
     for (int idxImage = 0; idxImage < image2->count; idxImage++) {
         for (int outx = 0; outx < outNX; outx++) {
             for (int outy = 0; outy < outNY; outy++) {
@@ -67,12 +68,13 @@ void cuArraysCopyToBatchWithOffset(cuArrays<float2> *image1, const int lda1, cuA
  * Copy a chunk into a batch of chips with varying offsets/strides
  * @note similar to cuArraysCopyToBatchWithOffset, but take amplitudes instead
  * @param image1 Input image as a large chunk
+ * @param nrows1 the number of rows of image1 loaded from the image (the rows below, zeros)
  * @param lda1 the leading dimension of image1, usually, its width inNY
  * @param image2 Output images as a batch of chips
  * @param strideH (varying) offsets along height to extract chips
  * @param strideW (varying) offsets along width to extract chips
  */
-void cuArraysCopyToBatchAbsWithOffset(cuArrays<float2> *image1, const int lda1, cuArrays<float2> *image2,
+void cuArraysCopyToBatchAbsWithOffset(cuArrays<float2> *image1, const int nrows1, const int lda1, cuArrays<float2> *image2,
     const int *offsetH, const int* offsetW)
 {
     const int* offsetX = offsetH;
@@ -82,7 +84,7 @@ void cuArraysCopyToBatchAbsWithOffset(cuArrays<float2> *image1, const int lda1, 
     const float2* imageIn = image1->devData;
     const int inNY = lda1;
     float2* imageOut = image2->devData;
-    const int inNX = image1->height;
+    const int inNX = nrows1;
     for (int idxImage = 0; idxImage < image2->count; idxImage++) {
         for (int outx = 0; outx < outNX; outx++) {
             for (int outy = 0; outy < outNY; outy++) {
@@ -102,12 +104,13 @@ void cuArraysCopyToBatchAbsWithOffset(cuArrays<float2> *image1, const int lda1, 
  * Copy a chunk into a batch of chips with varying offsets/strides
  * @note used to load real images
  * @param image1 Input image as a large chunk
+ * @param nrows1 the number of rows of image1 loaded from the image (the rows below, zeros)
  * @param lda1 the leading dimension of image1, usually, its width inNY
  * @param image2 Output images as a batch of chips
  * @param strideH (varying) offsets along height to extract chips
  * @param strideW (varying) offsets along width to extract chips
  */
-void cuArraysCopyToBatchWithOffsetR2C(cuArrays<float> *image1, const int lda1, cuArrays<float2> *image2,
+void cuArraysCopyToBatchWithOffsetR2C(cuArrays<float> *image1, const int nrows1, const int lda1, cuArrays<float2> *image2,
     const int *offsetH, const int* offsetW)
 {
     throw std::runtime_error("cuArraysCopyToBatchWithOffsetR2C_kernel not implemented");

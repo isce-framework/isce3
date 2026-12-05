@@ -54,6 +54,7 @@ void cuArraysMaxloc2D(cuArrays<float> *images, cuArrays<int2> *maxloc,
  * @param[in] offsetInit max location (adjusted to the starting location for extraction) determined from
  *   the cross-correlation before oversampling, in dimensions of pixel
  * @param[in] offsetZoomIn max location from the oversampled cross-correlation surface
+ * @param[in] zoomInStart the first pixel of the zoom-in surface kept in the oversampled one
  * @param[out] offsetFinal the combined offset value
  * @param[in] OversampleRatioZoomIn the correlation surface oversampling factor
  * @param[in] OversampleRatioRaw the oversampling factor of reference/secondary windows before cross-correlation
@@ -67,12 +68,13 @@ void cuArraysMaxloc2D(cuArrays<float> *images, cuArrays<int2> *maxloc,
  * 2. Reference/secondary windows are then oversampled by OversampleRatioRaw, and cross-correlated.
  * 3. The correlation surface is further oversampled by OversampleRatioZoomIn.
  *    The overall oversampling factor is OversampleRatioZoomIn*OversampleRatioRaw.
- *    The max location in oversampled correlation surface (offsetZoomIn) / overall oversampling factor
+ *    The max location in oversampled correlation surface (offsetZoomIn), plus its first pixel
+ *    (zoomInStart*OversampleRatioZoomIn), / overall oversampling factor
  *        = subpixel offset
  *    Final offset =  pixel size offset +  subpixel offset
  */
 void cuSubPixelOffset(cuArrays<int2> *offsetInit, cuArrays<int2> *offsetZoomIn,
-    cuArrays<float2> *offsetFinal,
+    cuArrays<int2> *zoomInStart, cuArrays<float2> *offsetFinal,
     int OverSampleRatioZoomin, int OverSampleRatioRaw,
     int xHalfRangeInit,  int yHalfRangeInit)
 {
@@ -84,10 +86,13 @@ void cuSubPixelOffset(cuArrays<int2> *offsetInit, cuArrays<int2> *offsetZoomIn,
     float2* final = offsetFinal->devData;
     const int2* zoomin = offsetZoomIn->devData;
     const int2* init = offsetInit->devData;
+    const int2* start = zoomInStart->devData;
 
     for (int idx = 0; idx < size; idx++) {
-        final[idx].x = OSratio*(zoomin[idx].x ) + init[idx].x  - xoffset;
-        final[idx].y = OSratio*(zoomin[idx].y ) + init[idx].y - yoffset;
+        final[idx].x = OSratio*(zoomin[idx].x + start[idx].x*OverSampleRatioZoomin)
+            + init[idx].x - xoffset;
+        final[idx].y = OSratio*(zoomin[idx].y + start[idx].y*OverSampleRatioZoomin)
+            + init[idx].y - yoffset;
     }
 }
 
@@ -116,7 +121,7 @@ static inline int2 adjustOffset(
     if(start<0)     // if exceeding the limit on the left
     {
         // set start at 0 and record the shift of center
-        shift = -start;
+        shift = start;
         start = 0;
     }
     else if(start > rbound ) // if exceeding the limit on the right
@@ -129,34 +134,45 @@ static inline int2 adjustOffset(
 }
 
 // kernel for cuDetermineSecondaryExtractOffset
-void cudaKernel_determineSecondaryExtractOffset(int2 * maxLoc, int2 *shift,
-    const int imageIndex, int xOldRange, int yOldRange, int xNewRange, int yNewRange)
+void cudaKernel_determineSecondaryExtractOffset(int2 * maxLoc, int2 *zoomInStart, int2 *shift,
+    const int imageIndex, int xOldRange, int yOldRange, int xNewRange, int yNewRange, int rawFactor)
 {
-    // get the starting pixel (stored back to maxloc) and shift
+    // get the starting pixel (stored back to maxloc), the first pixel of the zoom-in surface
+    // kept (1 if the peak is shifted toward the end), and the shift in the surface pixels
     int2 result = adjustOffset(xOldRange, xNewRange, maxLoc[imageIndex].x);
     maxLoc[imageIndex].x = result.x;
-    shift[imageIndex].x = result.y;
+    zoomInStart[imageIndex].x = result.y > 0 ? 1 : 0;
+    shift[imageIndex].x = result.y*rawFactor - zoomInStart[imageIndex].x;
     result = adjustOffset(yOldRange, yNewRange, maxLoc[imageIndex].y);
     maxLoc[imageIndex].y = result.x;
-    shift[imageIndex].y = result.y;
+    zoomInStart[imageIndex].y = result.y > 0 ? 1 : 0;
+    shift[imageIndex].y = result.y*rawFactor - zoomInStart[imageIndex].y;
 }
 
 /**
  * Determine the secondary window extract offset from the max location
+ * @param[in,out] maxLoc the max locations as input, and the extraction starting pixels as output
+ * @param[out] zoomInStart the first pixel of the zoom-in correlation surface kept in the surface
+ *     of even size: 1 (without the first pixel) if the peak is shifted toward the end, else 0
+ *     (without the last pixel), keeping the peaks at either edge of the search range
+ * @param[out] maxLocShift the shift of the peak from the center of the surface of even size, in
+ *     its pixels (oversampled by rawFactor)
  * @param[in] xOldRange, yOldRange are (half) search ranges in first step
  * @param[in] xNewRange, yNewRange are (half) search range
+ * @param[in] rawFactor the oversampling factor of the windows (of the zoom-in surface)
  *
  * After the first run of cross-correlation, with a larger search range,
  *  We now choose a smaller search range around the max location for oversampling.
  *  This procedure is used to determine the starting pixel locations for extraction.
  */
-void cuDetermineSecondaryExtractOffset(cuArrays<int2> *maxLoc, cuArrays<int2> *maxLocShift,
-    int xOldRange, int yOldRange, int xNewRange, int yNewRange)
+void cuDetermineSecondaryExtractOffset(cuArrays<int2> *maxLoc, cuArrays<int2> *zoomInStart,
+    cuArrays<int2> *maxLocShift, int xOldRange, int yOldRange, int xNewRange, int yNewRange,
+    int rawFactor)
 {
     for (int i = 0; i < maxLoc->size; i++)
         cudaKernel_determineSecondaryExtractOffset(
-                maxLoc->devData, maxLocShift->devData,
-                i, xOldRange, yOldRange, xNewRange, yNewRange);
+                maxLoc->devData, zoomInStart->devData, maxLocShift->devData,
+                i, xOldRange, yOldRange, xNewRange, yNewRange, rawFactor);
 }
 
 } // namespace

@@ -124,10 +124,13 @@ void cuCorrNormalizeSAT_kernel(float *correlation, const float *referenceSum2, c
                 bottomright = sat2[(tx+referenceNX-1)*secondaryNY+(ty+referenceNY-1)];
                 float secondarySum2 = bottomright + topleft - topright - bottomleft;
 
-                // compute the normalization
-                float norm2 = (secondarySum2-secondarySum*secondarySum/(referenceNX*referenceNY))*refSum2;
-                // normalize the correlation surface
-                correlation[(imageid*corNX+tx)*corNY+ty] *= 1 / sqrtf(norm2 + FLT_EPSILON);
+                // normalize the correlation surface; 0 where the secondary patch is constant (its
+                // variance below the floor relative to the energy of the secondary window, the last
+                // value of sat2), or the reference
+                const float variance = secondarySum2-secondarySum*secondarySum/(referenceNX*referenceNY);
+                const float varianceFloor = VARIANCE_FLOOR*sat2[secondaryNX*secondaryNY-1];
+                float &corr = correlation[(imageid*corNX+tx)*corNY+ty];
+                corr = (variance > varianceFloor && refSum2 > 0) ? corr / sqrtf(variance*refSum2) : 0.0f;
             }
         }
     }

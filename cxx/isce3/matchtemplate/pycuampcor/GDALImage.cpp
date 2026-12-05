@@ -117,6 +117,8 @@ GDALImage::GDALImage(std::string filename, int band, int cacheSizeInGB, int useM
 void GDALImage::loadToDevice(void *dArray, size_t h_offset, size_t w_offset,
     size_t h_tile, size_t w_tile)
 {
+    // nothing to load for an empty tile (a chunk outside the image)
+    if (h_tile == 0 || w_tile == 0) return;
 
     size_t tileStartOffset = (h_offset*_width + w_offset)*_pixelSize;
 

@@ -103,15 +103,20 @@ void cuAmpcorChunk::run(int idxDown_, int idxAcross_)
 
     // Using the approximate estimation to adjust secondary image (half search window size becomes only 4 pixels)
     // determine the starting pixel to extract secondary images around the max location
+    // and the first pixel of the zoom-in surface kept in the surface of even size (zoomInStart),
+    // and the shift of the peak from its center, in the pixels of the zoom-in surface
     cuDetermineSecondaryExtractOffset(offsetInit,
+        zoomInStart,
         maxLocShift,
         param->halfSearchRangeDownRaw, // old range
         param->halfSearchRangeAcrossRaw,
         param->halfZoomWindowSizeRaw,  // new range
-        param->halfZoomWindowSizeRaw);
+        param->halfZoomWindowSizeRaw,
+        param->rawDataOversamplingFactor);
 
 #ifdef CUAMPCOR_DEBUG
     offsetInit->outputToFile("i_offsetInitAdjusted");
+    zoomInStart->outputToFile("i_zoomInStart");
     maxLocShift->outputToFile("i_maxLocShift");
 #endif
 
@@ -190,8 +195,9 @@ void cuAmpcorChunk::run(int idxDown_, int idxAcross_)
     r_corrBatchZoomIn->outputToFile("r_corrBatchZoomIn");
 #endif
 
-    // remove the last row and col to get even sequences
-    cuArraysCopyExtract(r_corrBatchZoomIn, r_corrBatchZoomInAdjust, make_int2(0,0));
+    // remove the last row and col to get even sequences, or the first ones if the peak is
+    // shifted toward the end (keeping a peak at the end of the search range)
+    cuArraysCopyExtract(r_corrBatchZoomIn, r_corrBatchZoomInAdjust, zoomInStart);
 
 #ifdef CUAMPCOR_DEBUG
     // dump the adjusted correlation Surface
@@ -203,7 +209,7 @@ void cuAmpcorChunk::run(int idxDown_, int idxAcross_)
         // sinc interpolator only computes (-i_sincwindow, i_sincwindow)*oversamplingfactor
         // we need the max loc as the center if shifted
         corrSincOverSampler->execute(r_corrBatchZoomInAdjust, r_corrBatchZoomInOverSampled,
-            maxLocShift, param->oversamplingFactor*param->rawDataOversamplingFactor
+            maxLocShift, param->oversamplingFactor
             );
     }
     else {
@@ -225,8 +231,8 @@ void cuAmpcorChunk::run(int idxDown_, int idxAcross_)
 #endif
 
     // determine the final offset from non-oversampled (pixel) and oversampled (sub-pixel)
-    // = (Init-HalfsearchRange) + ZoomIn/(2*ovs)
-    cuSubPixelOffset(offsetInit, offsetZoomIn, offsetFinal,
+    // = (Init-HalfsearchRange) + (ZoomIn + ZoomInStart*ovs)/(2*ovs)
+    cuSubPixelOffset(offsetInit, offsetZoomIn, zoomInStart, offsetFinal,
         param->oversamplingFactor, param->rawDataOversamplingFactor,
         param->halfSearchRangeDownRaw, param->halfSearchRangeAcrossRaw);
 
@@ -317,11 +323,11 @@ void cuAmpcorChunk::loadReferenceChunk()
         //copy the chunk to a batch format (nImages, height, width)
         // if derampMethod = 0 (no deramp), take amplitudes; otherwise, copy complex data
         if(param->derampMethod == 0) {
-            cuArraysCopyToBatchAbsWithOffset(c_referenceChunkRaw, param->referenceChunkWidth[idxChunk],
+            cuArraysCopyToBatchAbsWithOffset(c_referenceChunkRaw, param->referenceChunkHeight[idxChunk], param->referenceChunkWidth[idxChunk],
                 c_referenceBatchRaw, ChunkOffsetDown->devData, ChunkOffsetAcross->devData);
         }
         else {
-            cuArraysCopyToBatchWithOffset(c_referenceChunkRaw, param->referenceChunkWidth[idxChunk],
+            cuArraysCopyToBatchWithOffset(c_referenceChunkRaw, param->referenceChunkHeight[idxChunk], param->referenceChunkWidth[idxChunk],
                 c_referenceBatchRaw, ChunkOffsetDown->devData, ChunkOffsetAcross->devData);
         }
         // deallocate the gpu buffer
@@ -357,11 +363,11 @@ void cuAmpcorChunk::loadSecondaryChunk()
             param->secondaryChunkWidth[idxChunk]);
 
         if(param->derampMethod == 0) {
-            cuArraysCopyToBatchAbsWithOffset(c_secondaryChunkRaw, param->secondaryChunkWidth[idxChunk],
+            cuArraysCopyToBatchAbsWithOffset(c_secondaryChunkRaw, param->secondaryChunkHeight[idxChunk], param->secondaryChunkWidth[idxChunk],
                 c_secondaryBatchRaw, ChunkOffsetDown->devData, ChunkOffsetAcross->devData);
         }
         else {
-            cuArraysCopyToBatchWithOffset(c_secondaryChunkRaw, param->secondaryChunkWidth[idxChunk],
+            cuArraysCopyToBatchWithOffset(c_secondaryChunkRaw, param->secondaryChunkHeight[idxChunk], param->secondaryChunkWidth[idxChunk],
                 c_secondaryBatchRaw, ChunkOffsetDown->devData, ChunkOffsetAcross->devData);
         }
         delete c_secondaryChunkRaw;
@@ -487,6 +493,8 @@ cuAmpcorChunk::cuAmpcorChunk(cuAmpcorParameter *param_, GDALImage *reference_, G
     offsetFinal = new cuArrays<float2> (param->numberWindowDownInChunk, param->numberWindowAcrossInChunk);
     offsetFinal->allocate();
 
+    zoomInStart = new cuArrays<int2> (param->numberWindowDownInChunk, param->numberWindowAcrossInChunk);
+    zoomInStart->allocate();
     maxLocShift = new cuArrays<int2> (param->numberWindowDownInChunk, param->numberWindowAcrossInChunk);
     maxLocShift->allocate();
 
@@ -579,6 +587,52 @@ cuAmpcorChunk::cuAmpcorChunk(cuAmpcorParameter *param_, GDALImage *reference_, G
 // destructor
 cuAmpcorChunk::~cuAmpcorChunk()
 {
+    // processors, before the arrays they work on
+    delete corrNormalizerRaw;
+    delete corrNormalizerOverSampled;
+    if(param->oversamplingMethod) {
+        delete corrSincOverSampler;
+    }
+    else {
+        delete corrOverSampler;
+    }
+    if(param->algorithm == 0) {
+        delete cuCorrFreqDomain;
+        delete cuCorrFreqDomain_OverSampled;
+    }
+    delete referenceBatchOverSampler;
+    delete secondaryBatchOverSampler;
+
+    // arrays (the chunk buffers c/r_reference/secondaryChunkRaw are deleted after each load)
+    delete ChunkOffsetDown;
+    delete ChunkOffsetAcross;
+    delete c_referenceBatchRaw;
+    delete c_secondaryBatchRaw;
+    delete r_referenceBatchRaw;
+    delete r_secondaryBatchRaw;
+    delete c_secondaryBatchZoomIn;
+    delete c_referenceBatchOverSampled;
+    delete c_secondaryBatchOverSampled;
+    delete r_referenceBatchOverSampled;
+    delete r_secondaryBatchOverSampled;
+    delete r_corrBatchRaw;
+    delete r_corrBatchZoomIn;
+    delete r_corrBatchZoomInAdjust;
+    delete r_corrBatchZoomInOverSampled;
+    delete offsetInit;
+    delete offsetZoomIn;
+    delete offsetFinal;
+    delete zoomInStart;
+    delete maxLocShift;
+    delete corrMaxValue;
+    delete r_corrBatchRawZoomIn;
+    delete i_corrBatchZoomInValid;
+    delete r_corrBatchSum;
+    delete i_corrBatchValidCount;
+    delete i_maxloc;
+    delete r_maxval;
+    delete r_snrValue;
+    delete r_covValue;
 }
 
 } // namespace

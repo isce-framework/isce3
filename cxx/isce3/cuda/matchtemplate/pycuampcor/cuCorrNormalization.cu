@@ -37,18 +37,24 @@ __device__ float sumReduceBlock(float sum, volatile float *shmem)
     if (Nthreads >= 512) { if (tid < 256) { shmem[tid] += shmem[tid + 256]; } __syncthreads(); }
     if (Nthreads >= 256) { if (tid < 128) { shmem[tid] += shmem[tid + 128]; } __syncthreads(); }
     if (Nthreads >= 128) { if (tid <  64) { shmem[tid] += shmem[tid +  64]; } __syncthreads(); }
+    // reduction within a warp; lanes of a warp are not executed in lockstep (since Volta),
+    // __syncwarp separates the reads and writes of each step
     if (tid < 32)
     {
-        shmem[tid] += shmem[tid + 32];
-        shmem[tid] += shmem[tid + 16];
-        shmem[tid] += shmem[tid +  8];
-        shmem[tid] += shmem[tid +  4];
-        shmem[tid] += shmem[tid +  2];
-        shmem[tid] += shmem[tid +  1];
+        float v = shmem[tid];
+        for (int offset = 32; offset > 0; offset /= 2) {
+            v += shmem[tid + offset];
+            __syncwarp();
+            shmem[tid] = v;
+            __syncwarp();
+        }
     }
 
     __syncthreads();
-    return shmem[0];
+    const float result = shmem[0];
+    // all threads have to read the result before shmem is reused (e.g., by another reduction)
+    __syncthreads();
+    return result;
 }
 
 // cuda kernel to subtract mean value from the images
@@ -223,6 +229,8 @@ __device__ float2 partialSums(const float v, volatile float* shmem, const int st
     inclusive_prefix_sum<Nthreads2>(v*v, shMem2);
     const float Sum  = shMem [tid-1 + stride] - shMem [tid-1];
     const float Sum2 = shMem2[tid-1 + stride] - shMem2[tid-1];
+    // all threads have to read the sums before shmem is reused (by the next call)
+    __syncthreads();
     return make_float2(Sum, Sum2);
 }
 
@@ -260,6 +268,19 @@ __global__ void cuCorrNormalize_kernel(
     templateSum2 = sumReduceBlock<Nthreads>(templateSum2, shmem);
     __syncthreads();
 
+    // the floor of the variances of the secondary patches, relative to the energy of the
+    // secondary window: 0 where a patch is constant (or the reference)
+    float imageEnergy = 0.0f;
+    for (int i = tid; i < imageSize; i += Nthreads) {
+        const float v = imageD[i];
+        imageEnergy += v*v;
+    }
+    const float varianceFloor = VARIANCE_FLOOR*sumReduceBlock<Nthreads>(imageEnergy, shmem);
+    const auto normalize = [=](float corr, float sum, float sum2) {
+        const float variance = sum2 - sum*sum*templateCoeff;
+        return (variance > varianceFloor && templateSum2 > 0) ? corr*rsqrtf(variance*templateSum2) : 0.0f;
+    };
+
     // reset shared memory value
     shmem[tid] = shmem[tid + Nthreads] = shmem[tid + 2*Nthreads] = 0.0f;
     __syncthreads();
@@ -268,6 +289,9 @@ __global__ void cuCorrNormalize_kernel(
     // see notes above
     float imageSum  = 0.0f;
     float imageSum2 = 0.0f;
+    // the pixel of this thread in the row starting at addr; the threads past the row width
+    // load zeros (their prefix sums are not used, and the last row would read past the end)
+    const auto pixel = [=](int addr) { return tid < imageNY ? imageD[addr + tid] : 0.0f; };
     int iaddr = 0;
     const int windowSize = templateNX*imageNY;
     // iterative till reaching the templateNX row of the secondary window
@@ -275,7 +299,7 @@ __global__ void cuCorrNormalize_kernel(
     while (iaddr < windowSize)
     {
         // cum sum for each row with a width=templateNY
-        const float2 res = partialSums<Nthreads2>(imageD[iaddr + tid], shmem, templateNY);
+        const float2 res = partialSums<Nthreads2>(pixel(iaddr), shmem, templateNY);
         // add to the total, which keeps track of the sum of area for each window
         imageSum  += res.x;
         imageSum2 += res.y;
@@ -286,18 +310,16 @@ __global__ void cuCorrNormalize_kernel(
     // normalize the first row of the correlation surface
     if (tid < resultNY)
     {
-        // normalizing factor
-        const float norm2 = (imageSum2 - imageSum*imageSum*templateCoeff)*templateSum2;
         // normalize the correlation surface
-        resultD[tid] *= rsqrtf(norm2 + FLT_EPSILON);
+        resultD[tid] = normalize(resultD[tid], imageSum, imageSum2);
     }
     // iterative over the rest rows
     while (iaddr < imageSize)
     {
         // the prefix sum of the row removed is recomputed, to be subtracted
-        const float2 res1 = partialSums<Nthreads2>(imageD[iaddr-windowSize + tid], shmem, templateNY);
+        const float2 res1 = partialSums<Nthreads2>(pixel(iaddr-windowSize), shmem, templateNY);
         // the prefix sum of the new row, to be added
-        const float2 res2 = partialSums<Nthreads2>(imageD[iaddr            + tid], shmem, templateNY);
+        const float2 res2 = partialSums<Nthreads2>(pixel(iaddr), shmem, templateNY);
         imageSum  += res2.x - res1.x;
         imageSum2 += res2.y - res1.y;
         // move to next row
@@ -307,8 +329,7 @@ __global__ void cuCorrNormalize_kernel(
         {
             const int ix = iaddr/imageNY; // get row index
             const int addr = (ix-templateNX)*resultNY; // get the correlation surface row index
-            const float norm2 = (imageSum2 - imageSum*imageSum*templateCoeff)*templateSum2;
-            resultD[addr + tid] *= rsqrtf(norm2 + FLT_EPSILON);
+            resultD[addr + tid] = normalize(resultD[addr + tid], imageSum, imageSum2);
         }
     }
 }

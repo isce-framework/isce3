@@ -157,8 +157,8 @@ cuOverSamplerR2R::~cuOverSamplerR2R()
 {
     fftwf_destroy_plan(forwardPlan);
     fftwf_destroy_plan(backwardPlan);
-    workSizeIn->deallocate();
-    workSizeOut->deallocate();
+    delete workSizeIn;
+    delete workSizeOut;
 }
 
 } // namespace

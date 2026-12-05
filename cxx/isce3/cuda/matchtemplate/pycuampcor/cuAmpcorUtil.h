@@ -15,15 +15,22 @@
 #include "debug.h"
 #include "cudaUtil.h"
 #include "float2.h"
+#include <cfloat>
 
+/// the floor of the variance of a secondary patch, relative to the energy (the sum of the squared
+/// values) of its whole secondary window, below which the patch is taken as constant (e.g., the
+/// zeros outside the image or no data) and its normalized correlation as 0: the round-off of the
+/// correlations by FFTs, about FLT_EPSILON log2(N) times the energies, then gives normalized values
+/// below about 1e-4 log2(N) at any amplitude of the images (an absolute floor doesn't)
+constexpr float VARIANCE_FLOOR = (1e4*FLT_EPSILON)*(1e4*FLT_EPSILON);
 
 //in cuArraysCopy.cu: various utilities for copy images file in gpu memory
 void cuArraysCopyToBatch(cuArrays<float2> *image1, cuArrays<float2> *image2, int strideH, int strideW, cudaStream_t stream);
-void cuArraysCopyToBatchWithOffset(cuArrays<float2> *image1, const int lda1, cuArrays<float2> *image2,
+void cuArraysCopyToBatchWithOffset(cuArrays<float2> *image1, const int nrows1, const int lda1, cuArrays<float2> *image2,
     const int *offsetH, const int* offsetW, cudaStream_t stream);
-void cuArraysCopyToBatchAbsWithOffset(cuArrays<float2> *image1, const int lda1, cuArrays<float2> *image2,
+void cuArraysCopyToBatchAbsWithOffset(cuArrays<float2> *image1, const int nrows1, const int lda1, cuArrays<float2> *image2,
     const int *offsetH, const int* offsetW, cudaStream_t stream);
-void cuArraysCopyToBatchWithOffsetR2C(cuArrays<float> *image1, const int lda1, cuArrays<float2> *image2,
+void cuArraysCopyToBatchWithOffsetR2C(cuArrays<float> *image1, const int nrows1, const int lda1, cuArrays<float2> *image2,
     const int *offsetH, const int* offsetW, cudaStream_t stream);
 void cuArraysCopyC2R(cuArrays<float2> *image1, cuArrays<float> *image2, int strideH, int strideW, cudaStream_t stream);
 
@@ -70,13 +77,14 @@ void cuCorrNormalizeSAT(cuArrays<float> *correlation, cuArrays<float> *reference
 //in cuOffset.cu: utitilies for determining the max location of cross correlations or the offset
 void cuArraysMaxloc2D(cuArrays<float> *images, cuArrays<int2> *maxloc, cuArrays<float> *maxval, cudaStream_t stream);
 void cuArraysMaxloc2D(cuArrays<float> *images, cuArrays<int2> *maxloc, cudaStream_t stream);
-void cuSubPixelOffset(cuArrays<int2> *offsetInit, cuArrays<int2> *offsetZoomIn, cuArrays<float2> *offsetFinal,
+void cuSubPixelOffset(cuArrays<int2> *offsetInit, cuArrays<int2> *offsetZoomIn, cuArrays<int2> *zoomInStart,
+                      cuArrays<float2> *offsetFinal,
                       int OverSampleRatioZoomin, int OverSampleRatioRaw,
                       int xHalfRangeInit,  int yHalfRangeInit,
                       cudaStream_t stream);
 
-void cuDetermineSecondaryExtractOffset(cuArrays<int2> *maxLoc, cuArrays<int2> *maxLocShift,
-        int xOldRange, int yOldRange, int xNewRange, int yNewRange, cudaStream_t stream);
+void cuDetermineSecondaryExtractOffset(cuArrays<int2> *maxLoc, cuArrays<int2> *zoomInStart, cuArrays<int2> *maxLocShift,
+        int xOldRange, int yOldRange, int xNewRange, int yNewRange, int rawFactor, cudaStream_t stream);
 
 //in cuCorrTimeDomain.cu: cross correlation in time domain
 void cuCorrTimeDomain(cuArrays<float> *templates, cuArrays<float> *images, cuArrays<float> *results, cudaStream_t stream);

@@ -49,15 +49,24 @@ __device__ void max_reduction(const float* const images,
     if (BLOCKSIZE >=512) { if (tid < 256) { maxPairReduce(shval, shloc, tid, tid + 256); } __syncthreads(); }
     if (BLOCKSIZE >=256) { if (tid < 128) { maxPairReduce(shval, shloc, tid, tid + 128); } __syncthreads(); }
     if (BLOCKSIZE >=128) { if (tid < 64 ) { maxPairReduce(shval, shloc, tid, tid + 64 ); } __syncthreads(); }
-    // reduction within a warp
+    // reduction within a warp; lanes of a warp are not executed in lockstep (since Volta),
+    // __syncwarp separates the reads and writes of each step
     if (tid < 32)
     {
-        maxPairReduce(shval, shloc, tid, tid + 32);
-        maxPairReduce(shval, shloc, tid, tid + 16);
-        maxPairReduce(shval, shloc, tid, tid +  8);
-        maxPairReduce(shval, shloc, tid, tid +  4);
-        maxPairReduce(shval, shloc, tid, tid +  2);
-        maxPairReduce(shval, shloc, tid, tid +  1);
+        float val = shval[tid];
+        int loc = shloc[tid];
+        for (int offset = 32; offset > 0; offset /= 2) {
+            const float other = shval[tid + offset];
+            const int otherLoc = shloc[tid + offset];
+            if (val < other) {
+                val = other;
+                loc = otherLoc;
+            }
+            __syncwarp();
+            shval[tid] = val;
+            shloc[tid] = loc;
+            __syncwarp();
+        }
     }
     __syncthreads();
 }
@@ -135,14 +144,16 @@ void cuArraysMaxloc2D(cuArrays<float> *images, cuArrays<int2> *maxloc, cudaStrea
 
 // cuda kernel for cuSubPixelOffset
 __global__ void cuSubPixelOffset_kernel(const int2 *offsetInit, const int2 *offsetZoomIn,
-                                        float2 *offsetFinal,
-                                        const float OSratio,
+                                        const int2 *zoomInStart, float2 *offsetFinal,
+                                        const float OSratio, const int zoomInRatio,
                                         const float xoffset, const float yoffset, const int size)
 {
     int idx = threadIdx.x + blockDim.x*blockIdx.x;
     if (idx >= size) return;
-    offsetFinal[idx].x = OSratio*(offsetZoomIn[idx].x ) + offsetInit[idx].x  - xoffset;
-    offsetFinal[idx].y = OSratio*(offsetZoomIn[idx].y ) + offsetInit[idx].y - yoffset;
+    offsetFinal[idx].x = OSratio*(offsetZoomIn[idx].x + zoomInStart[idx].x*zoomInRatio)
+        + offsetInit[idx].x - xoffset;
+    offsetFinal[idx].y = OSratio*(offsetZoomIn[idx].y + zoomInStart[idx].y*zoomInRatio)
+        + offsetInit[idx].y - yoffset;
 }
 
 
@@ -151,6 +162,7 @@ __global__ void cuSubPixelOffset_kernel(const int2 *offsetInit, const int2 *offs
  * @param[in] offsetInit max location (adjusted to the starting location for extraction) determined from
  *   the cross-correlation before oversampling, in dimensions of pixel
  * @param[in] offsetZoomIn max location from the oversampled cross-correlation surface
+ * @param[in] zoomInStart the first pixel of the zoom-in surface kept in the oversampled one
  * @param[out] offsetFinal the combined offset value
  * @param[in] OversampleRatioZoomIn the correlation surface oversampling factor
  * @param[in] OversampleRatioRaw the oversampling factor of reference/secondary windows before cross-correlation
@@ -164,12 +176,13 @@ __global__ void cuSubPixelOffset_kernel(const int2 *offsetInit, const int2 *offs
  * 2. Reference/secondary windows are then oversampled by OversampleRatioRaw, and cross-correlated.
  * 3. The correlation surface is further oversampled by OversampleRatioZoomIn.
  *    The overall oversampling factor is OversampleRatioZoomIn*OversampleRatioRaw.
- *    The max location in oversampled correlation surface (offsetZoomIn) / overall oversampling factor
+ *    The max location in oversampled correlation surface (offsetZoomIn), plus its first pixel
+ *    (zoomInStart*OversampleRatioZoomIn), / overall oversampling factor
  *        = subpixel offset
  *    Final offset =  pixel size offset +  subpixel offset
  */
 void cuSubPixelOffset(cuArrays<int2> *offsetInit, cuArrays<int2> *offsetZoomIn,
-    cuArrays<float2> *offsetFinal,
+    cuArrays<int2> *zoomInStart, cuArrays<float2> *offsetFinal,
     int OverSampleRatioZoomin, int OverSampleRatioRaw,
     int xHalfRangeInit,  int yHalfRangeInit,
     cudaStream_t stream)
@@ -180,8 +193,8 @@ void cuSubPixelOffset(cuArrays<int2> *offsetInit, cuArrays<int2> *offsetZoomIn,
     float yoffset = yHalfRangeInit ;
 
     cuSubPixelOffset_kernel<<<IDIVUP(size, NTHREADS), NTHREADS, 0, stream>>>
-        (offsetInit->devData, offsetZoomIn->devData,
-         offsetFinal->devData, OSratio, xoffset, yoffset, size);
+        (offsetInit->devData, offsetZoomIn->devData, zoomInStart->devData,
+         offsetFinal->devData, OSratio, OverSampleRatioZoomin, xoffset, yoffset, size);
     getLastCudaError("cuSubPixelOffset_kernel");
 
 }
@@ -211,7 +224,7 @@ static inline __device__ int2 dev_adjustOffset(
     if(start<0)     // if exceeding the limit on the left
     {
         // set start at 0 and record the shift of center
-        shift = -start;
+        shift = start;
         start = 0;
     }
     else if(start > rbound ) // if exceeding the limit on the right
@@ -224,38 +237,50 @@ static inline __device__ int2 dev_adjustOffset(
 }
 
 // cuda kernel for cuDetermineSecondaryExtractOffset
-__global__ void cudaKernel_determineSecondaryExtractOffset(int2 * maxLoc, int2 *shift,
-    const size_t nImages, int xOldRange, int yOldRange, int xNewRange, int yNewRange)
+__global__ void cudaKernel_determineSecondaryExtractOffset(int2 * maxLoc, int2 *zoomInStart, int2 *shift,
+    const size_t nImages, int xOldRange, int yOldRange, int xNewRange, int yNewRange, int rawFactor)
 {
     int imageIndex = threadIdx.x + blockDim.x *blockIdx.x; //image index
     if (imageIndex < nImages)
     {
-        // get the starting pixel (stored back to maxloc) and shift
+        // get the starting pixel (stored back to maxloc), the first pixel of the zoom-in surface
+        // kept (1 if the peak is shifted toward the end), and the shift in the surface pixels
         int2 result = dev_adjustOffset(xOldRange, xNewRange, maxLoc[imageIndex].x);
         maxLoc[imageIndex].x = result.x;
-        shift[imageIndex].x = result.y;
+        zoomInStart[imageIndex].x = result.y > 0 ? 1 : 0;
+        shift[imageIndex].x = result.y*rawFactor - zoomInStart[imageIndex].x;
         result = dev_adjustOffset(yOldRange, yNewRange, maxLoc[imageIndex].y);
         maxLoc[imageIndex].y = result.x;
-        shift[imageIndex].y = result.y;
+        zoomInStart[imageIndex].y = result.y > 0 ? 1 : 0;
+        shift[imageIndex].y = result.y*rawFactor - zoomInStart[imageIndex].y;
     }
 }
 
 /**
  * Determine the secondary window extract offset from the max location
+ * @param[in,out] maxLoc the max locations as input, and the extraction starting pixels as output
+ * @param[out] zoomInStart the first pixel of the zoom-in correlation surface kept in the surface
+ *     of even size: 1 (without the first pixel) if the peak is shifted toward the end, else 0
+ *     (without the last pixel), keeping the peaks at either edge of the search range
+ * @param[out] maxLocShift the shift of the peak from the center of the surface of even size, in
+ *     its pixels (oversampled by rawFactor)
  * @param[in] xOldRange, yOldRange are (half) search ranges in first step
  * @param[in] xNewRange, yNewRange are (half) search range
+ * @param[in] rawFactor the oversampling factor of the windows (of the zoom-in surface)
  *
  * After the first run of cross-correlation, with a larger search range,
  *  We now choose a smaller search range around the max location for oversampling.
  *  This procedure is used to determine the starting pixel locations for extraction.
  */
-void cuDetermineSecondaryExtractOffset(cuArrays<int2> *maxLoc, cuArrays<int2> *maxLocShift,
-    int xOldRange, int yOldRange, int xNewRange, int yNewRange, cudaStream_t stream)
+void cuDetermineSecondaryExtractOffset(cuArrays<int2> *maxLoc, cuArrays<int2> *zoomInStart,
+    cuArrays<int2> *maxLocShift, int xOldRange, int yOldRange, int xNewRange, int yNewRange,
+    int rawFactor, cudaStream_t stream)
 {
     int threadsperblock=NTHREADS;
     int blockspergrid=IDIVUP(maxLoc->size, threadsperblock);
     cudaKernel_determineSecondaryExtractOffset<<<blockspergrid, threadsperblock, 0, stream>>>
-        (maxLoc->devData, maxLocShift->devData, maxLoc->size, xOldRange, yOldRange, xNewRange, yNewRange);
+        (maxLoc->devData, zoomInStart->devData, maxLocShift->devData, maxLoc->size,
+         xOldRange, yOldRange, xNewRange, yNewRange, rawFactor);
     getLastCudaError("cuDetermineSecondaryExtractOffset");
 }
 

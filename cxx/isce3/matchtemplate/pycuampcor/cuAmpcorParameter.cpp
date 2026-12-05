@@ -259,6 +259,11 @@ void cuAmpcorParameter::setChunkStartPixels()
             referenceChunkStartPixelAcross[idxChunk] = mChunkSA;
             secondaryChunkStartPixelDown[idxChunk]    = sChunkSD;
             secondaryChunkStartPixelAcross[idxChunk]  = sChunkSA;
+            // chunks entirely outside the image have zero size (their windows are zeros)
+            if (mEndD < mChunkSD) mEndD = mChunkSD;
+            if (mEndA < mChunkSA) mEndA = mChunkSA;
+            if (sEndD < sChunkSD) sEndD = sChunkSD;
+            if (sEndA < sChunkSA) sEndA = sChunkSA;
             referenceChunkHeight[idxChunk] = mEndD - mChunkSD;
             referenceChunkWidth[idxChunk]  = mEndA - mChunkSA;
             secondaryChunkHeight[idxChunk]  = sEndD - sChunkSD;

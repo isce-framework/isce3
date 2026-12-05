@@ -75,7 +75,8 @@ private:
     cuArrays<int2> *offsetInit;
     cuArrays<int2> *offsetZoomIn;
     cuArrays<float2> *offsetFinal;
-    cuArrays<int2> *maxLocShift; // record the maxloc from the extract center
+    cuArrays<int2> *zoomInStart; // the first pixel of the zoom-in surface kept (1 if the peak is shifted toward the end)
+    cuArrays<int2> *maxLocShift; // record the maxloc from the extract center (in the pixels of the zoom-in surface)
     cuArrays<float> *corrMaxValue;
     cuArrays<int2> *i_maxloc;
     cuArrays<float> *r_maxval;
