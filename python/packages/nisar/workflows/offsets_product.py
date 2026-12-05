@@ -4,16 +4,16 @@ import time
 import isce3
 import journal
 import numpy as np
+import pycuampcor
 from isce3.io import HDF5OptimizedReader
 from nisar.products.readers import SLC
 from nisar.workflows import prepare_insar_hdf5
 from nisar.workflows.compute_stats import (compute_stats_real_data,
                                            compute_stats_real_hdf5_dataset)
-from nisar.workflows.dense_offsets import (create_ampcor,
-                                          create_empty_dataset,
-                                          get_ampcor_options,
+from nisar.workflows.dense_offsets import (get_ampcor_outputs,
+                                          get_ampcor_params,
                                           get_ampcor_slc,
-                                          read_gross_offsets)
+                                          set_gross_offsets_file)
 from nisar.workflows.helpers import (get_cfg_freq_pols,
                                      get_ground_track_velocity_product)
 from nisar.workflows.offsets_product_runconfig import OffsetsProductRunConfig
@@ -46,8 +46,7 @@ def run(cfg: dict, output_hdf5: str = None):
     # Instantiate ROFF obj to easily access ROFF datasets
     roff_obj = ROFFGroupsPaths()
 
-    # Info and error channel
-    error_channel = journal.error('offsets_product.run')
+    # Info channel
     info_channel = journal.info('offsets_product.run')
     info_channel.log('Start offsets product generation')
 
@@ -100,8 +99,6 @@ def run(cfg: dict, output_hdf5: str = None):
                 ref_path = get_ampcor_slc(ref_hdf5, freq, pol,
                                           offs_params['lines_per_block'],
                                           str(out_dir / 'reference'))
-                ref_str = f'HDF5:{ref_hdf5}:/{ref_slc.slcPath(freq, pol)}'
-                ref_raster = isce3.io.Raster(ref_str)
 
                 # Secondary SLC: the HDF5 dataset or a memory mappable copy,
                 # or the coregistered SLC
@@ -112,68 +109,31 @@ def run(cfg: dict, output_hdf5: str = None):
                 else:
                     sec_path = str(coreg_slc_path /
                                    f'coarse_resample_slc/freq{freq}/{pol}/coregistered_secondary.slc')
-                sec_raster = isce3.io.Raster(sec_path)
 
-                # Loop over offset layers to set Ampcor parameters
+                # Offset layers (at least one, checked by the runconfig)
                 layer_keys = [key for key in offs_params.keys() if
                               key.startswith('layer')]
-                # If no layer is found, throw an exception
-                if not layer_keys:
-                    err_str = "No offset layer specified; at least one layer is required"
-                    error_channel.log(err_str)
-                    raise ValueError(err_str)
-
-                # Configure an Ampcor object for each layer
-                layers = []
                 for key in layer_keys:
-                    # Create a layer directory
-                    layer_scratch_path = out_dir / key
-                    layer_scratch_path.mkdir(parents=True, exist_ok=True)
+                    (out_dir / key).mkdir(parents=True, exist_ok=True)
 
-                    # Create the Ampcor object from the images, the output
-                    # filenames and the layer parameters
-                    ampcor = create_ampcor(
-                        use_gpu, cfg['worker']['gpu_id'],
-                        referenceImageName=ref_path,
-                        referenceImageHeight=ref_raster.length,
-                        referenceImageWidth=ref_raster.width,
-                        secondaryImageName=sec_path,
-                        secondaryImageHeight=sec_raster.length,
-                        secondaryImageWidth=sec_raster.width,
-                        offsetImageName=str(layer_scratch_path / 'dense_offsets'),
-                        grossOffsetImageName=str(layer_scratch_path / 'gross_offset'),
-                        snrImageName=str(layer_scratch_path / 'snr'),
-                        covImageName=str(layer_scratch_path / 'covariance'),
-                        peakValueImageName=str(layer_scratch_path / 'correlation_peak'),
-                        **get_ampcor_params(offs_params, offs_params[key],
-                                            ref_raster.length,
-                                            ref_raster.width))
-
-                    # Create empty datasets to store Ampcor results
-                    create_empty_dataset(str(layer_scratch_path / 'dense_offsets'),
-                                         ampcor.numberWindowAcross,
-                                         ampcor.numberWindowDown, 2,
-                                         gdal.GDT_Float32)
-                    create_empty_dataset(str(layer_scratch_path / 'gross_offsets'),
-                                         ampcor.numberWindowAcross,
-                                         ampcor.numberWindowDown, 2,
-                                         gdal.GDT_Float32)
-                    create_empty_dataset(str(layer_scratch_path / 'snr'),
-                                         ampcor.numberWindowAcross,
-                                         ampcor.numberWindowDown, 1,
-                                         gdal.GDT_Float32)
-                    create_empty_dataset(str(layer_scratch_path / 'covariance'),
-                                         ampcor.numberWindowAcross,
-                                         ampcor.numberWindowDown, 3,
-                                         gdal.GDT_Float32)
-                    create_empty_dataset(str(layer_scratch_path / 'correlation_peak'),
-                                         ampcor.numberWindowAcross,
-                                         ampcor.numberWindowDown, 1,
-                                         gdal.GDT_Float32)
-                    layers.append(ampcor)
+                # Create the Ampcor objects of the layers from the images,
+                # the output files (with ENVI headers) and the parameters;
+                # pycuampcor reads the image sizes and computes the grid of
+                # the windows common to the layers (the smallest window and
+                # search range), the windows of each layer centered on it
+                layers = pycuampcor.create_layers(
+                    [dict(get_layer_params(offs_params[key], key),
+                          **get_ampcor_outputs(out_dir / key))
+                     for key in layer_keys],
+                    use_gpu=use_gpu, deviceID=cfg['worker']['gpu_id'],
+                    margin=offs_params['margin'] or 0, output_headers=True,
+                    referenceImageName=ref_path, secondaryImageName=sec_path,
+                    **get_ampcor_params(offs_params))
+                for ampcor in layers:
+                    set_gross_offsets_file(ampcor, offs_params)
 
                 # Run Ampcor for all layers and delete the objects after
-                run_ampcor_layers(layers)
+                pycuampcor.run_layers(layers)
                 del ampcor, layers
 
                 for key in layer_keys:
@@ -218,184 +178,33 @@ def run(cfg: dict, output_hdf5: str = None):
     info_channel.log(
         f"successfully ran offsets product in {t_elapsed:.3f} seconds")
 
-def run_ampcor_layers(layers):
+def get_layer_params(layer_cfg, key):
     '''
-    Run Ampcor for several offset layers sharing the images and the
-    offsets grid, loading each chunk of the images once for all layers
+    Get the Ampcor parameters of an offset layer: the window size and the
+    search range
+
     Parameters
     ----------
-    layers: list of pycuampcor.PyCuAmpcor or pycuampcor.PyCPUAmpcor
-        Ampcor objects (one per layer) with all parameters set
-    '''
-    type(layers[0]).runAmpcorLayers(layers)
-
-
-def get_ampcor_params(cfg, layer_cfg, slc_lines, slc_cols):
-    '''
-    Get the Ampcor parameters of an offset layer
-    Parameters
-    ----------
-    cfg: dict
-        Dictionary with user-defined Ampcor parameters
     layer_cfg: dict
-        Dictionary with the parameters of the layer (window size and
-        search range)
-    slc_lines: int
-        Number of lines of reference RSLC
-    slc_cols: int
-        Number of columns of reference RSLC
+        Dictionary with the parameters of the layer
+    key: str
+        Name of the layer (e.g., layer1), for the errors
+
     Returns
     -------
     dict
-        Ampcor parameters, named as the properties of the Ampcor objects
+        Ampcor parameters of the layer, named as the properties of the
+        Ampcor objects
     '''
-    # Set the layer window size and search range, and the skip window
-    params = dict(windowSizeWidth=layer_cfg['window_range'],
-                  windowSizeHeight=layer_cfg['window_azimuth'],
-                  halfSearchRangeAcross=layer_cfg['half_search_range'],
-                  halfSearchRangeDown=layer_cfg['half_search_azimuth'],
-                  skipSampleAcross=cfg['skip_range'],
-                  skipSampleDown=cfg['skip_azimuth'])
-
-    # Set starting pixel (layer window centered on the common grid)
-    # and offset shape
-    az_start, rg_start = get_start_pixels(cfg, layer_cfg['window_azimuth'],
-                                          layer_cfg['window_range'])
-    params['referenceStartPixelAcrossStatic'] = rg_start
-    params['referenceStartPixelDownStatic'] = az_start
-    off_length, off_width = get_offsets_shape(cfg, slc_lines, slc_cols)
-    params['numberWindowAcross'] = off_width
-    params['numberWindowDown'] = off_length
-
-    # Set cross-correlation domain and workflow, deramping and correlation
-    # surface oversampling method, oversampling factors and zoom windows
-    params.update(get_ampcor_options(cfg))
-    params['rawDataOversamplingFactor'] = cfg['slc_oversampling_factor']
-    params['corrStatWindowSize'] = cfg['correlation_statistics_zoom']
-    params['corrSurfaceZoomInWindow'] = cfg['correlation_surface_zoom']
-    params['corrSurfaceOverSamplingFactor'] = cfg[
-        'correlation_surface_oversampling_factor']
-    if cfg['windows_batch_range'] is not None:
-        params['numberWindowAcrossInChunk'] = cfg['windows_batch_range']
-    if cfg['windows_batch_azimuth'] is not None:
-        params['numberWindowDownInChunk'] = cfg['windows_batch_azimuth']
-    if cfg['cuda_streams'] is not None:
-        params['nStreams'] = cfg['cuda_streams']
-
-    # Gross offsets: constant, or one per window from a file
-    params['grossOffsetDown'] = cfg['gross_offset_azimuth']
-    params['grossOffsetAcross'] = cfg['gross_offset_range']
-    if cfg['gross_offset_filepath'] is not None:
-        params.update(read_gross_offsets(cfg['gross_offset_filepath'],
-                                         off_length, off_width))
-    if cfg['merge_gross_offset'] is not None:
-        params['mergeGrossOffset'] = bool(cfg['merge_gross_offset'])
-
-    return params
-
-
-def get_offsets_shape(cfg, slc_lines, slc_cols):
-    '''
-    Get common offset shape among offset layers
-    Parameters
-    ----------
-    cfg: dict
-        Dictionary with user-defined parameters for offset layers
-    slc_lines: int
-        Number of lines of reference RSLC
-    slc_cols: int
-        Number of columns of reference RSLC
-    Returns
-    -------
-    off_length: int
-        Common length among offsets layers
-    off_width: int
-        Common width among offsets layers
-    '''
-    # Compute margin around reference RSLC edges
-    margin = max(cfg['margin'], np.abs(cfg['gross_offset_range']),
-                 np.abs(cfg['gross_offset_azimuth']))
-    off_length = cfg.get('offset_length', None)
-    off_width = cfg.get('offset_width', None)
-
-    # If offset length is not assigned, compute a common one
-    if off_length is None:
-        az_search = [cfg[key].get('half_search_azimuth', None) for key
-                     in cfg if key.startswith('layer')]
-        az_search = min(list(filter(None, az_search)))
-        az_chip = [cfg[key].get('window_azimuth', None) for key
-                   in cfg if key.startswith('layer')]
-        az_chip = min(list(filter(None, az_chip)))
-        margin_az = 2 * margin + 2 * az_search + az_chip
-        off_length = (slc_lines - margin_az) // cfg['skip_azimuth']
-
-    # If off_width is not assigned, compute a common one
-    if off_width is None:
-        rg_search = [cfg[key].get('half_search_range', None) for key
-                     in cfg if key.startswith('layer')]
-        rg_search = min(list(filter(None, rg_search)))
-        rg_chip = [cfg[key].get('window_range', None) for key
-                   in cfg if key.startswith('layer')]
-        rg_chip = min(list(filter(None, rg_chip)))
-        margin_rg = 2 * margin + 2 * rg_search + rg_chip
-        off_width = (slc_cols - margin_rg) // cfg['skip_range']
-
-    return off_length, off_width
-
-
-def get_start_pixels(cfg, window_azimuth, window_range):
-    '''
-    Calculate the starting pixel in the reference RSLC grid for dense offsets computations.
-
-    The returned starting pixel ensures that all output offset layers share a common output
-    grid, where the top-left pixel is centered at: start + (smallest_window // 2).
-    To maintain this alignment, the starting range and azimuth indices of the
-    input data are adjusted based on the specific window size of the given layer.
-    Parameters
-    ----------
-    cfg: dict
-        Dictionary with user-defined parameters for offsets layers
-    window_azimuth, window_range: int
-        Layer window size in azimuth and slant range
-    Returns
-    -------
-    az_start, rg_start: int
-        Start pixel in ref RSLC in azimuth and slant range directions
-    '''
-    if window_azimuth is None or window_range is None:
-        err_str = ("Layer window sizes are required to center the layer "
-                   "on the offsets grid")
-        journal.error('offsets_product.get_start_pixels').log(err_str)
+    keys = ('window_range', 'window_azimuth', 'half_search_range',
+            'half_search_azimuth')
+    missing = [k for k in keys if layer_cfg.get(k) is None]
+    if missing:
+        err_str = f"Offset {key}: {', '.join(missing)} not set"
+        journal.error('offsets_product.get_layer_params').log(err_str)
         raise ValueError(err_str)
+    return get_ampcor_params({k: layer_cfg[k] for k in keys})
 
-    # Compute margin around reference RSLC edges
-    margin = max(cfg['margin'], np.abs(cfg['gross_offset_range']),
-                 np.abs(cfg['gross_offset_azimuth']))
-    rg_start = cfg['start_pixel_range']
-    az_start = cfg['start_pixel_azimuth']
-
-    # If None, compute the default start pixel
-    if rg_start is None:
-        rg_search = [cfg[key].get('half_search_range', None) for key
-                     in cfg if key.startswith('layer')]
-        rg_start = margin + min(list(filter(None, rg_search)))
-
-    if az_start is None:
-        az_search = [cfg[key].get('half_search_azimuth', None) for key
-                     in cfg if key.startswith('layer')]
-        az_start = margin + min(list(filter(None, az_search)))
-
-    # Center the layer window on the common grid (see
-    # helpers.get_offset_radar_grid)
-    rg_chip = [cfg[key].get('window_range', None) for key
-               in cfg if key.startswith('layer')]
-    rg_start += min(list(filter(None, rg_chip))) // 2 - window_range // 2
-
-    az_chip = [cfg[key].get('window_azimuth', None) for key
-               in cfg if key.startswith('layer')]
-    az_start += min(list(filter(None, az_chip))) // 2 - window_azimuth // 2
-
-    return az_start, rg_start
 
 def write_along_track_offsets_data(infile, dst_h5_ds, band, lines_per_block,
                                    ground_track_velocity_file,

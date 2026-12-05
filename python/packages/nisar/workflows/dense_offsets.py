@@ -9,7 +9,6 @@ import journal
 import numpy as np
 import isce3
 import pycuampcor
-from osgeo import gdal
 from nisar.products.readers import SLC
 from nisar.workflows.helpers import copy_raster, get_cfg_freq_pols
 from nisar.workflows.yaml_argparse import YamlArgparse
@@ -67,13 +66,9 @@ def run(cfg: dict):
     scratch_path = pathlib.Path(cfg['product_path_group']['scratch_path'])
     offset_params = cfg['processing']['dense_offsets']
 
-    # Initialize parameters shared between frequency A and B
-    ref_slc = SLC(hdf5file=ref_hdf5)
-
     # Get coregistered SLC path
     coregistered_slc_path = pathlib.Path(offset_params['coregistered_slc_path'])
 
-    error_channel = journal.error('dense_offsets.run')
     info_channel = journal.info('dense_offsets.run')
     info_channel.log('Start dense offsets estimation')
 
@@ -98,8 +93,6 @@ def run(cfg: dict):
             out_dir.mkdir(parents=True, exist_ok=True)
 
             # Reference SLC: the HDF5 dataset, or a memory mappable copy
-            ref_raster_str = f'HDF5:{ref_hdf5}:/{ref_slc.slcPath(freq, pol)}'
-            ref_raster = isce3.io.Raster(ref_raster_str)
             ref_raster_path = get_ampcor_slc(
                 ref_hdf5, freq, pol, offset_params['lines_per_block'],
                 str(out_dir / 'reference.slc'))
@@ -115,44 +108,20 @@ def run(cfg: dict):
             else:
                  sec_raster_path = str(coregistered_slc_path /
                                        f'coarse_resample_slc/freq{freq}/{pol}/coregistered_secondary.slc')
-            sec_raster = isce3.io.Raster(sec_raster_path)
 
-            # Create the Ampcor object from the images, the output
-            # filenames (flat binaries, e.g. ENVI files) and the dense
-            # offsets parameters
-            ampcor = create_ampcor(
-                use_gpu, cfg['worker']['gpu_id'],
+            # Create the Ampcor object from the images, the output files
+            # (flat binaries, with ENVI headers) and the dense offsets
+            # parameters; pycuampcor reads the image sizes and computes the
+            # grid of the windows not set (start pixels, numbers of windows)
+            ampcor = pycuampcor.create(
+                use_gpu=use_gpu, deviceID=cfg['worker']['gpu_id'],
+                margin=offset_params['margin'] or 0, output_headers=True,
                 referenceImageName=ref_raster_path,
-                referenceImageHeight=ref_raster.length,
-                referenceImageWidth=ref_raster.width,
                 secondaryImageName=sec_raster_path,
-                secondaryImageHeight=sec_raster.length,
-                secondaryImageWidth=sec_raster.width,
-                offsetImageName=str(out_dir / 'dense_offsets'),
-                grossOffsetImageName=str(out_dir / 'gross_offset'),
-                snrImageName=str(out_dir / 'snr'),
-                covImageName=str(out_dir / 'covariance'),
-                peakValueImageName=str(out_dir / 'correlation_peak'),
-                **get_ampcor_params(offset_params, ref_raster.length,
-                                    ref_raster.width))
+                **get_ampcor_outputs(out_dir),
+                **get_ampcor_params(offset_params))
+            set_gross_offsets_file(ampcor, offset_params)
 
-            # Create empty ENVI datasets. PyCuAmpcor will overwrite the
-            # binary files. Note, use gdal to pass interleave option
-            create_empty_dataset(str(out_dir / 'dense_offsets'),
-                                 ampcor.numberWindowAcross,
-                                 ampcor.numberWindowDown, 2, gdal.GDT_Float32)
-            create_empty_dataset(str(out_dir / 'gross_offsets'),
-                                 ampcor.numberWindowAcross,
-                                 ampcor.numberWindowDown, 2, gdal.GDT_Float32)
-            create_empty_dataset(str(out_dir / 'snr'),
-                                 ampcor.numberWindowAcross,
-                                 ampcor.numberWindowDown, 1, gdal.GDT_Float32)
-            create_empty_dataset(str(out_dir / 'covariance'),
-                                 ampcor.numberWindowAcross,
-                                 ampcor.numberWindowDown, 3, gdal.GDT_Float32)
-            create_empty_dataset(str(out_dir / 'correlation_peak'),
-                                 ampcor.numberWindowAcross,
-                                 ampcor.numberWindowDown, 1, gdal.GDT_Float32)
             # Run dense offsets
             ampcor.runAmpcor()
 
@@ -161,182 +130,104 @@ def run(cfg: dict):
         f"Successfully ran dense_offsets in {t_all_elapsed:.3f} seconds")
 
 
-def create_ampcor(use_gpu, gpu_id, **params):
+# The dense offsets and offsets product parameters of the runconfig, and the
+# names of the pycuampcor parameters (the options, e.g., deramping_method, are
+# given by name)
+AMPCOR_PARAMETERS = {
+    'window_range': 'windowSizeWidth',
+    'window_azimuth': 'windowSizeHeight',
+    'half_search_range': 'halfSearchRangeAcross',
+    'half_search_azimuth': 'halfSearchRangeDown',
+    'skip_range': 'skipSampleAcross',
+    'skip_azimuth': 'skipSampleDown',
+    'start_pixel_range': 'referenceStartPixelAcrossStatic',
+    'start_pixel_azimuth': 'referenceStartPixelDownStatic',
+    'offset_width': 'numberWindowAcross',
+    'offset_length': 'numberWindowDown',
+    'cross_correlation_domain': 'algorithm',
+    'cross_correlation_workflow': 'workflow',
+    'deramping_method': 'derampMethod',
+    'deramping_axis': 'derampAxis',
+    'slc_oversampling_factor': 'rawDataOversamplingFactor',
+    'correlation_statistics_zoom': 'corrStatWindowSize',
+    'correlation_surface_zoom': 'corrSurfaceZoomInWindow',
+    'correlation_surface_oversampling_factor': 'corrSurfaceOverSamplingFactor',
+    'correlation_surface_oversampling_method': 'corrSurfaceOverSamplingMethod',
+    'windows_batch_range': 'numberWindowAcrossInChunk',
+    'windows_batch_azimuth': 'numberWindowDownInChunk',
+    'cuda_streams': 'nStreams',
+    'merge_gross_offset': 'mergeGrossOffset',
+}
+
+
+def get_ampcor_params(cfg):
     '''
-    Create an Ampcor object set up to run
-
-    Parameters
-    ----------
-    use_gpu: bool
-        Whether to use the CUDA (PyCuAmpcor) or the CPU (PyCPUAmpcor)
-        implementation
-    gpu_id: int
-        GPU device ID, if using the CUDA implementation
-    params: dict
-        Ampcor parameters (keyword arguments named as the properties of
-        the Ampcor objects), with the gross offsets grossOffsetDown and
-        grossOffsetAcross (constant, or one per window)
-
-    Returns
-    -------
-    pycuampcor.PyCuAmpcor or pycuampcor.PyCPUAmpcor
-        Ampcor object with all parameters set, ready to run
-    '''
-    if use_gpu:
-        ampcor = pycuampcor.PyCuAmpcor(deviceID=gpu_id, **params)
-    else:
-        ampcor = pycuampcor.PyCPUAmpcor(**params)
-
-    # Check pixel in image range; warns to stderr when out of range but does not abort
-    ampcor.checkPixelInImageRange()
-    return ampcor
-
-
-def get_ampcor_params(cfg, length, width):
-    '''
-    Get the Ampcor parameters from the dense offsets cfg values
+    Get the Ampcor parameters from the dense offsets (or offsets product)
+    cfg values
 
     Parameters
     ----------
     cfg: dict
         Dictionary with user-defined dense offsets parameters
-    length: int
-        Number of lines of the reference RSLC
-    width: int
-        Number of columns of the reference RSLC
 
     Returns
     -------
     dict
-        Ampcor parameters, named as the properties of the Ampcor objects;
-        the parameters not set in cfg keep the pycuampcor default values
+        Ampcor parameters, named as the properties of the Ampcor objects,
+        with the constant gross offsets; the parameters not set in cfg keep
+        the pycuampcor default values (the grid of the windows: computed
+        from the image size, the margin and the search range)
     '''
-    error_channel = journal.error('dense_offsets.get_ampcor_params')
+    params = {name: cfg[key] for key, name in AMPCOR_PARAMETERS.items()
+              if cfg.get(key) is not None}
 
-    def value(key, default):
-        return default if cfg[key] is None else cfg[key]
-
-    # Window, search range and skip (set in the runconfig defaults)
-    params = dict(
-        windowSizeWidth=cfg['window_range'],
-        windowSizeHeight=cfg['window_azimuth'],
-        halfSearchRangeAcross=cfg['half_search_range'],
-        halfSearchRangeDown=cfg['half_search_azimuth'],
-        skipSampleAcross=cfg['skip_range'],
-        skipSampleDown=cfg['skip_azimuth'])
-
-    margin = value('margin', 0)
-
-    # If gross offsets are set update margin
-    if (cfg['gross_offset_range'] is not None) and (cfg['gross_offset_azimuth'] is not None):
-        margin = max(margin, np.abs(cfg['gross_offset_range']),
-                     np.abs(cfg['gross_offset_azimuth']))
-
-    margin_rg = 2 * margin + 2 * params['halfSearchRangeAcross'] + params['windowSizeWidth']
-    margin_az = 2 * margin + 2 * params['halfSearchRangeDown'] + params['windowSizeHeight']
-
-    params['referenceStartPixelAcrossStatic'] = value(
-        'start_pixel_range', margin + params['halfSearchRangeAcross'])
-    params['referenceStartPixelDownStatic'] = value(
-        'start_pixel_azimuth', margin + params['halfSearchRangeDown'])
-
-    if cfg['offset_width'] is not None:
-        params['numberWindowAcross'] = cfg['offset_width']
-    else:
-        offset_width = (width - margin_rg) // params['skipSampleAcross']
-        if offset_width <= 0:
-            err_str = (f"Image width ({width}) is too small for the configured parameters "
-                       f"(margin_rg={margin_rg}): no valid ampcor windows fit across range.")
-            error_channel.log(err_str)
-            raise ValueError(err_str)
-        params['numberWindowAcross'] = offset_width
-
-    if cfg['offset_length'] is not None:
-        params['numberWindowDown'] = cfg['offset_length']
-    else:
-        offset_length = (length - margin_az) // params['skipSampleDown']
-        if offset_length <= 0:
-            err_str = (f"Image length ({length}) is too small for the configured parameters "
-                       f"(margin_az={margin_az}): no valid ampcor windows fit along azimuth.")
-            error_channel.log(err_str)
-            raise ValueError(err_str)
-        params['numberWindowDown'] = offset_length
-
-    params.update(get_ampcor_options(cfg))
-
-    if cfg['slc_oversampling_factor'] is not None:
-        params['rawDataOversamplingFactor'] = cfg['slc_oversampling_factor']
-
-    if cfg['correlation_statistics_zoom'] is not None:
-        params['corrStatWindowSize'] = cfg['correlation_statistics_zoom']
-
-    if cfg['correlation_surface_zoom'] is not None:
-        params['corrSurfaceZoomInWindow'] = cfg['correlation_surface_zoom']
-
-    if cfg['correlation_surface_oversampling_factor'] is not None:
-        params['corrSurfaceOverSamplingFactor'] = cfg[
-            'correlation_surface_oversampling_factor']
-
-    if cfg['windows_batch_range'] is not None:
-        params['numberWindowAcrossInChunk'] = cfg['windows_batch_range']
-
-    if cfg['windows_batch_azimuth'] is not None:
-        params['numberWindowDownInChunk'] = cfg['windows_batch_azimuth']
-
-    if cfg['cuda_streams'] is not None:
-        params['nStreams'] = cfg['cuda_streams']
-
-    # Gross offsets: constant, or one per window from a file
-    if (cfg['use_gross_offsets'] is not None) and (
-            cfg['gross_offset_range'] is not None) and \
-            (cfg['gross_offset_azimuth'] is not None):
+    # Constant gross offsets, raising the margin to their size
+    if (cfg.get('use_gross_offsets', True) is not None) and \
+            (cfg.get('gross_offset_range') is not None) and \
+            (cfg.get('gross_offset_azimuth') is not None):
         params['grossOffsetDown'] = cfg['gross_offset_azimuth']
         params['grossOffsetAcross'] = cfg['gross_offset_range']
-
-    if cfg['gross_offset_filepath'] is not None:
-        params.update(read_gross_offsets(cfg['gross_offset_filepath'],
-                                         params['numberWindowDown'],
-                                         params['numberWindowAcross']))
-
-    # If True, add constant slant range/azimuth gross offsets to
-    # estimated dense offsets (will be used to resample slc)
-    if cfg['merge_gross_offset'] is not None:
-        params['mergeGrossOffset'] = bool(cfg['merge_gross_offset'])
-
     return params
 
 
-def get_ampcor_options(cfg):
+def get_ampcor_outputs(out_dir):
     '''
-    Get the Ampcor options (cross-correlation domain and workflow, deramping
-    method and axis, correlation surface oversampling method) set in cfg
-
-    The options are given to pycuampcor by name: the cfg values, except for
-    the cross-correlation domain 'spatial' (pycuampcor 'time') and the
-    deramping method 'complex_no_deramp' (pycuampcor 'none')
+    Get the output files of Ampcor in a directory
 
     Parameters
     ----------
-    cfg: dict
-        Dictionary with user-defined dense offsets or offsets product
-        parameters
+    out_dir: pathlib.Path
+        Directory of the outputs
 
     Returns
     -------
     dict
-        Ampcor options, named as the properties of the Ampcor objects
+        The output file names, named as the properties of the Ampcor objects
     '''
-    names = {'cross_correlation_domain': ('algorithm', {'spatial': 'time'}),
-             'cross_correlation_workflow': ('workflow', {}),
-             'deramping_method': ('derampMethod', {'complex_no_deramp': 'none'}),
-             'deramping_axis': ('derampAxis', {}),
-             'correlation_surface_oversampling_method':
-                 ('corrSurfaceOverSamplingMethod', {})}
-    options = {}
-    for key, (name, renamed) in names.items():
-        if cfg.get(key) is not None:
-            options[name] = renamed.get(cfg[key], cfg[key])
-    return options
+    return dict(offsetImageName=str(out_dir / 'dense_offsets'),
+                grossOffsetImageName=str(out_dir / 'gross_offset'),
+                snrImageName=str(out_dir / 'snr'),
+                covImageName=str(out_dir / 'covariance'),
+                peakValueImageName=str(out_dir / 'correlation_peak'))
+
+
+def set_gross_offsets_file(ampcor, cfg):
+    '''
+    Set the gross offsets of each window from the file gross_offset_filepath
+    of cfg, if set
+
+    Parameters
+    ----------
+    ampcor: pycuampcor.PyCuAmpcor or pycuampcor.PyCPUAmpcor
+        Ampcor object, set up
+    cfg: dict
+        Dictionary with user-defined dense offsets parameters
+    '''
+    if cfg['gross_offset_filepath'] is None:
+        return
+    ampcor.setVaryingGrossOffset(*read_gross_offsets(
+        cfg['gross_offset_filepath'], ampcor.numberWindowDown,
+        ampcor.numberWindowAcross))
 
 
 def read_gross_offsets(filepath, offset_length, offset_width):
@@ -354,8 +245,8 @@ def read_gross_offsets(filepath, offset_length, offset_width):
 
     Returns
     -------
-    dict
-        The gross offsets grossOffsetDown and grossOffsetAcross, one per window
+    tuple
+        The gross offsets down (azimuth) and across (range), one per window
     '''
     gross_offset = np.fromfile(filepath, dtype=np.int32)
     windows_number = offset_length * offset_width
@@ -364,18 +255,7 @@ def read_gross_offsets(filepath, offset_length, offset_width):
         journal.error('dense_offsets.read_gross_offsets').log(err_str)
         raise RuntimeError(err_str)
     gross_offset = gross_offset.reshape(windows_number, 2)
-    return dict(grossOffsetDown=gross_offset[:, 0],
-                grossOffsetAcross=gross_offset[:, 1])
-
-
-def create_empty_dataset(filename, width, length,
-                         bands, dtype, interleave="bip", file_type="ENVI"):
-    '''
-    Create empty dataset with user-defined options
-    '''
-    driver = gdal.GetDriverByName(file_type)
-    driver.Create(filename, xsize=width, ysize=length, bands=bands,
-                  eType=dtype, options=[f"INTERLEAVE={interleave}"])
+    return gross_offset[:, 0], gross_offset[:, 1]
 
 
 if __name__ == "__main__":
