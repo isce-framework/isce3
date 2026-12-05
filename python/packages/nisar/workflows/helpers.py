@@ -659,28 +659,60 @@ def get_pixel_offsets_dataset_shape(cfg : dict, freq : str):
     tuple
         (off_length, off_width):
     """
-    proc_cfg = cfg["processing"]
-    is_roff,  margin, _, _,\
-    rg_skip, az_skip, rg_search, az_search,\
-    rg_chip, az_chip, _ = get_pixel_offsets_params(cfg)
-
     ref_h5_slc_file = cfg["input_file_group"]["reference_rslc_file"]
     ref_rslc = SLC(hdf5file=ref_h5_slc_file)
 
     radar_grid = ref_rslc.getRadarGrid(freq)
-    slc_lines, slc_cols = (radar_grid.length, radar_grid.width)
-
-    off_length = get_off_params(proc_cfg, "offset_length", is_roff)
-    off_width = get_off_params(proc_cfg, "offset_width", is_roff)
-    if off_length is None:
-        margin_az = 2 * margin + 2 * az_search + az_chip
-        off_length = (slc_lines - margin_az) // az_skip
-    if off_width is None:
-        margin_rg = 2 * margin + 2 * rg_search + rg_chip
-        off_width = (slc_cols - margin_rg) // rg_skip
 
     # shape of offset product
-    return (off_length, off_width)
+    return get_pixel_offsets_grid_shape(cfg, radar_grid.length,
+                                        radar_grid.width)
+
+def get_pixel_offsets_grid_shape(cfg : dict, slc_lines : int, slc_cols : int):
+    """
+    Get the shape of the pixel offsets grid of a reference RSLC, computed by
+    pycuampcor as for dense_offsets or offsets_product (the grid common to
+    the layers)
+
+    Parameters
+    ---------
+    cfg : dict
+        InSAR runconfig dictionary
+    slc_lines : int
+        Number of lines of the reference RSLC
+    slc_cols : int
+        Number of columns of the reference RSLC
+
+    Returns
+    ----------
+    tuple
+        (off_length, off_width)
+    """
+    # imported here: pycuampcor is needed for the pixel offsets only, and
+    # dense_offsets imports helpers
+    import pycuampcor
+    from nisar.workflows.dense_offsets import get_ampcor_params
+
+    proc_cfg = cfg["processing"]
+    is_roff = proc_cfg["offsets_product"]["enabled"]
+    off_cfg = proc_cfg["offsets_product" if is_roff else "dense_offsets"]
+    layers = [off_cfg[key] for key in off_cfg if key.startswith("layer")] \
+        if is_roff else [off_cfg]
+    gross = get_ampcor_params(off_cfg)
+
+    grid = pycuampcor.layer_grid(
+        slc_lines, slc_cols,
+        [(layer["window_azimuth"], layer["window_range"])
+         for layer in layers],
+        [(layer["half_search_azimuth"], layer["half_search_range"])
+         for layer in layers],
+        (off_cfg["skip_azimuth"], off_cfg["skip_range"]),
+        margin=off_cfg["margin"] or 0,
+        start=(off_cfg["start_pixel_azimuth"], off_cfg["start_pixel_range"]),
+        number=(off_cfg["offset_length"], off_cfg["offset_width"]),
+        gross=(gross.get("grossOffsetDown", 0),
+               gross.get("grossOffsetAcross", 0)))[0]
+    return (grid["numberWindowDown"], grid["numberWindowAcross"])
 
 def get_offset_radar_grid(cfg, radar_grid_slc):
     ''' Create radar grid object for offset datasets
@@ -692,22 +724,12 @@ def get_offset_radar_grid(cfg, radar_grid_slc):
     radar_grid_slc : SLC
         Object containing SLC properties
     '''
-    proc_cfg = cfg["processing"]
     is_roff,  margin, rg_start, az_start,\
     rg_skip, az_skip, rg_search, az_search,\
     rg_chip, az_chip, _ = get_pixel_offsets_params(cfg)
 
-    slc_lines, slc_cols = (radar_grid_slc.length, radar_grid_slc.width)
-
-    off_length = get_off_params(proc_cfg, "offset_length", is_roff)
-    off_width = get_off_params(proc_cfg, "offset_width", is_roff)
-
-    if off_length is None:
-        margin_az = 2 * margin + 2 * az_search + az_chip
-        off_length = (slc_lines - margin_az) // az_skip
-    if off_width is None:
-        margin_rg = 2 * margin + 2 * rg_search + rg_chip
-        off_width = (slc_cols - margin_rg) // rg_skip
+    off_length, off_width = get_pixel_offsets_grid_shape(
+        cfg, radar_grid_slc.length, radar_grid_slc.width)
 
     # the starting range/sensing start of the pixel offsets radar grid
     # to be at the center of the matching window
