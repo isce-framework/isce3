@@ -80,10 +80,9 @@ def get_window_correction(weights):
     """
     Compute the radiometric correction factor for a windowing function.
 
-    The correction factor accounts for the power loss due to apodization
-    (windowing) relative to a rectangular window. It is computed as the ratio of
-    the IRF mainlobe area density (area/width) for the windowed response to that
-    of a rectangular window.
+    The correction factor accounts for variations in the mainlobe power due to
+    apodization (windowing).  It is computed as the ratio of the total area
+    under the IRF to the (FWHM * peak) area.
 
     Parameters
     ----------
@@ -93,13 +92,14 @@ def get_window_correction(weights):
     Returns
     -------
     float
-        Window correction factor (dimensionless, typically < 1).
+        Window correction factor (dimensionless).
     """
     # Note that DTFT is periodic, so limit integration to one period.
     t_max = len(weights) / 2
-    width_win, area_win = get_irf_width_area(make_irf(weights), t_max=t_max)
-    width_box, area_box = get_irf_width_area(make_irf(np.absolute(weights) > 0.0), t_max=t_max)
-    return area_win / width_win / (area_box / width_box)
+    irf = make_irf(weights)
+    peak = abs2(irf(0.0))  # NOTE should be 1.0 due to normalize=True
+    width_win, area_win = get_irf_width_area(irf, t_max=t_max)
+    return area_win / (peak * width_win)
 
 def get_abscal_correction(rslc):
     """
