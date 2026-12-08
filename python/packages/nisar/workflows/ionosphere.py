@@ -476,7 +476,6 @@ def copy_iono_datasets(iono_insar_cfg,
 
                 src_iono_paths = [src_iono_path, src_iono_unct_path]
                 dst_iono_paths = [iono_path, iono_unct_path]
-                iono_layers_for_stats += dst_iono_paths
                 for block in range(0, nblocks):
                     row_start = block * blocksize
                     if (row_start + blocksize > rows_main):
@@ -501,9 +500,11 @@ def copy_iono_datasets(iono_insar_cfg,
                             dest_sel=np.s_[
                                     row_start:row_start+block_rows_data, :])
 
+                iono_layers_for_stats += dst_iono_paths
+
     # Add statistics to ionosphere datasets in RUNW
     with HDF5OptimizedReader(name=output_runw, mode='a',
-                             libver='latest', swmr=True) as dst_h5:
+                                libver='latest') as dst_h5:
         for dst_iono_path in iono_layers_for_stats:
             compute_stats_real_hdf5_dataset(dst_h5[dst_iono_path])
 
@@ -2777,6 +2778,14 @@ def run(cfg: dict, runw_hdf5: str):
                         oversample_flag=True,
                         slant_main=main_slant,
                         slant_side=side_slant)
+
+        # Add statistics to ionosphere datasets
+        with HDF5OptimizedReader(name=iono_output, mode='a',
+                                 libver='latest') as dst_h5:
+            for iono_layer in ('ionospherePhaseScreen',
+                               'ionospherePhaseScreenUncertainty'):
+                compute_stats_real_hdf5_dataset(
+                    dst_h5[f'{output_pol_path}/{iono_layer}'])
 
     t_all_elapsed = time.time() - t_all
     info_channel.log("successfully ran Ionosphere in "
