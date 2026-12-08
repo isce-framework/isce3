@@ -17,7 +17,7 @@ from scipy.integrate import quad
 from scipy.optimize import root_scalar
 
 import isce3
-from isce3.core import abs2
+from isce3.core import abs2, pow2db
 import nisar
 
 log = logging.getLogger("nisar.workflows.estimate_abscal_factor")
@@ -123,7 +123,7 @@ def get_abscal_correction(rslc):
     weights_rg, _, _ = rslc.rangeChirpWeighting
     corr_az = get_window_correction(weights_az)
     corr_rg = get_window_correction(weights_rg)
-    return corr_rg * corr_az
+    return float(corr_rg * corr_az)
 
 class DateTimeEncoder(json.JSONEncoder):
     def default(self, obj):
@@ -363,7 +363,10 @@ def estimate_abscal_factor(
     if power_method == "adjusted_box":
         meas_power_method = "box"
         window_correction = get_abscal_correction(rslc)
-        log.info(f"Will adjust 'box' RCS estimates by {window_correction = }")
+        log.info("Will adjust 'box' RCS estimates by window_correction (linear)"
+                 f" = {window_correction}")
+        log.info("Will adjust 'box' RCS estimates by window_correction (dB)"
+                 f" = {pow2db(window_correction):+0.2f}")
 
     # Estimate the absolute calibration error (the ratio of the measured RCS to the
     # predicted RCS) for a single corner reflector.
@@ -378,6 +381,7 @@ def estimate_abscal_factor(
             look_side=radar_grid.lookside,
         )
         log.info(f"{cr.id} predicted RCS (m^2) = {predicted_rcs}")
+        log.info(f"{cr.id} predicted RCS (dBsm) = {pow2db(predicted_rcs):0.2f}")
 
         measured_rcs = isce3.cal.measure_target_rcs(
             target_llh=cr.llh,
@@ -394,6 +398,8 @@ def estimate_abscal_factor(
             pthresh=pthresh,
         )
         log.info(f"{cr.id} measured RCS (m^2) = {measured_rcs * window_correction}")
+        log.info(f"{cr.id} measured RCS (dBsm) = "
+                 f"{pow2db(measured_rcs * window_correction):.2f}")
 
         return measured_rcs / predicted_rcs * window_correction
 
