@@ -192,7 +192,7 @@ def run(cfg: dict, input_hdf5: str, output_hdf5: str):
                             mask_layer = dst_h5[mask_path][()]
                             reference_valid, secondary_valid, _ = \
                                 interpret_subswath_mask(mask_layer)
-                                
+
                         invalid = ~reference_valid | ~secondary_valid
                         if mask is not None:
                             mask = mask | invalid
@@ -409,8 +409,10 @@ def run(cfg: dict, input_hdf5: str, output_hdf5: str):
                         # Copy the stats from the source dataset
                         stats_attrs = ('min_value','mean_value',
                                        'max_value','sample_stddev')
-                        dst_h5.attrs.update(
-                            {k: src_h5.attrs[k] for k in stats_attrs if k in src_h5.attrs})
+
+                        dst_h5[dst_path].attrs.update(
+                            {k: src_h5[src_path].attrs[k] for k in stats_attrs if k in src_h5[src_path].attrs})
+
 
     t_all_elapsed = time.time() - t_all
     info_channel.log(
