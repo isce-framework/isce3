@@ -377,6 +377,7 @@ def estimate_abscal_factor(
             wavelength=radar_grid.wavelength,
             look_side=radar_grid.lookside,
         )
+        log.info(f"{cr.id} predicted RCS (m^2) = {predicted_rcs}")
 
         measured_rcs = isce3.cal.measure_target_rcs(
             target_llh=cr.llh,
@@ -392,6 +393,7 @@ def estimate_abscal_factor(
             power_method=meas_power_method,
             pthresh=pthresh,
         )
+        log.info(f"{cr.id} measured RCS (m^2) = {measured_rcs * window_correction}")
 
         return measured_rcs / predicted_rcs * window_correction
 
