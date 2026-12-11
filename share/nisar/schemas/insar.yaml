@@ -58,7 +58,12 @@ runconfig:
             # Intermediate file name.  SAS writes output product to the following file.
             # After the SAS completes, the PGE wrapper renames the product file
             # according to proper file naming conventions.
-            # In INSAR mode, GUNW, GOFF, RIFG, ROFF, and RUNW will be prepended to sas_output_file
+            # The behavior of this field in InSAR is as follows: For any filepath
+            # input here e.g. output/product.h5, the filename given will be prepended
+            # with each product produced, so for a run producing RUNW, RIFG, GUNW:
+            # - output/RIFG_product.h5
+            # - output/RUNW_product.h5
+            # - output/GUNW_product.h5
             sas_output_file: str()
 
             # REQUIRED for QA. NOT REQUIRED if only running Product SAS.
@@ -154,6 +159,8 @@ runconfig:
 
             # Options to generate model-based slant range and azimuth correction LUTs
             correction_luts: include('lut_options', required=False)
+
+            tec_correction: include('tec_correction_options', required=False)
 
         # To setup type of worker
         worker: include('worker_options', required=False)
@@ -1286,6 +1293,14 @@ output_options:
 lut_options:
     # Boolean flag to activate/deactivate model-based solid earth tide corrections
     solid_earth_tides_enabled: bool(required=False)
+
+tec_correction_options:
+    apply_slant_range_correction: bool(required=False)
+    apply_azimuth_correction: bool(required=False)
+    use_total_tec_only: bool(required=False)
+    ignore_invalid_topside_tec: bool(required=False)
+    polyfit_tec_profile: bool(required=False)
+    num_sigma: num(min=0.0, required=False)
 
 product_version_options:
     rifg_version: str('^\d+\.\d+\.\d+$', required=False)

@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- product specification version is 1.5.0 -->
+<!-- product specification version is 1.6.0 -->
 <algorithm name="L2_GeocodedCovariance"
            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
     <product template="L2_GCOV_template">
@@ -373,22 +373,22 @@
                       DIMENSION_LIST="HDF5 internal attribute"
                       valid_min="0"
                       _FillValue="65535"
-                      rslcValidPixelFractionHH="Ratio of fully focused pixels to total number of pixels in the input RSLC HH mask"
-                      rawValidPulseFractionHH="Ratio of valid pulse count to total pulses required to form the input RSLC HH image"
-                      rslcValidPixelFractionHV="Ratio of fully focused pixels to total number of pixels in the input RSLC HV mask"
-                      rawValidPulseFractionHV="Ratio of valid pulse count to total pulses required to form the input RSLC HV image"
-                      rslcValidPixelFractionVH="Ratio of fully focused pixels to total number of pixels in the input RSLC VH mask"
-                      rawValidPulseFractionVH="Ratio of valid pulse count to total pulses required to form the input RSLC VH image"
-                      rslcValidPixelFractionVV="Ratio of fully focused pixels to total number of pixels in the input RSLC VV mask"
-                      rawValidPulseFractionVV="Ratio of valid pulse count to total pulses required to form the input RSLC VV image"
-                      rslcValidPixelFractionRH="Ratio of fully focused pixels to total number of pixels in the input RSLC RH mask"
-                      rawValidPulseFractionRH="Ratio of valid pulse count to total pulses required to form the input RSLC RH image"
-                      rslcValidPixelFractionRV="Ratio of fully focused pixels to total number of pixels in the input RSLC RV mask"
-                      rawValidPulseFractionRV="Ratio of valid pulse count to total pulses required to form the input RSLC RV image"
-                      rslcValidPixelFractionLH="Ratio of fully focused pixels to total number of pixels in the input RSLC LH mask"
-                      rawValidPulseFractionLH="Ratio of valid pulse count to total pulses required to form the input RSLC LH image"
-                      rslcValidPixelFractionLV="Ratio of fully focused pixels to total number of pixels in the input RSLC LV mask"
-                      rawValidPulseFractionLV="Ratio of valid pulse count to total pulses required to form the input RSLC LV image"
+                      rslc_valid_pixel_fraction_hh="Ratio of fully focused pixels to total number of pixels in the input RSLC HH mask"
+                      raw_valid_pulse_fraction_hh="Ratio of valid pulse count to total pulses required to form the input RSLC HH image"
+                      rslc_valid_pixel_fraction_hv="Ratio of fully focused pixels to total number of pixels in the input RSLC HV mask"
+                      raw_valid_pulse_fraction_hv="Ratio of valid pulse count to total pulses required to form the input RSLC HV image"
+                      rslc_valid_pixel_fraction_vh="Ratio of fully focused pixels to total number of pixels in the input RSLC VH mask"
+                      raw_valid_pulse_fraction_vh="Ratio of valid pulse count to total pulses required to form the input RSLC VH image"
+                      rslc_valid_pixel_fraction_vv="Ratio of fully focused pixels to total number of pixels in the input RSLC VV mask"
+                      raw_valid_pulse_fraction_vv="Ratio of valid pulse count to total pulses required to form the input RSLC VV image"
+                      rslc_valid_pixel_fraction_rh="Ratio of fully focused pixels to total number of pixels in the input RSLC RH mask"
+                      raw_valid_pulse_fraction_rh="Ratio of valid pulse count to total pulses required to form the input RSLC RH image"
+                      rslc_valid_pixel_fraction_rv="Ratio of fully focused pixels to total number of pixels in the input RSLC RV mask"
+                      raw_valid_pulse_fraction_rv="Ratio of valid pulse count to total pulses required to form the input RSLC RV image"
+                      rslc_valid_pixel_fraction_lh="Ratio of fully focused pixels to total number of pixels in the input RSLC LH mask"
+                      raw_valid_pulse_fraction_lh="Ratio of valid pulse count to total pulses required to form the input RSLC LH image"
+                      rslc_valid_pixel_fraction_lv="Ratio of fully focused pixels to total number of pixels in the input RSLC LV mask"
+                      raw_valid_pulse_fraction_lv="Ratio of valid pulse count to total pulses required to form the input RSLC LV image"
                       grid_mapping="projection">Bitwise OR of input data exception codes for each image pixel (0: no anomaly, 2: NISAR LSAR qFSP-H1 sample slip). Also includes OR of validity mask bits, where each bit is set on for fully-focused data or off for partially focused or missing data (256:HH, 512:HV, 1024:VH, 2048:VV, 4096:LH, 8192:LV, 16384:RH, 32768:RV)</annotation>
         </integer>
         <real name="/science/LSAR/GCOV/grids/frequencyA/HHHH"
@@ -805,22 +805,22 @@
                       DIMENSION_LIST="HDF5 internal attribute"
                       valid_min="0"
                       _FillValue="65535"
-                      rslcValidPixelFractionHH="Ratio of fully focused pixels to total number of pixels in the input RSLC HH mask"
-                      rawValidPulseFractionHH="Ratio of valid pulse count to total pulses required to form the input RSLC HH image"
-                      rslcValidPixelFractionHV="Ratio of fully focused pixels to total number of pixels in the input RSLC HV mask"
-                      rawValidPulseFractionHV="Ratio of valid pulse count to total pulses required to form the input RSLC HV image"
-                      rslcValidPixelFractionVH="Ratio of fully focused pixels to total number of pixels in the input RSLC VH mask"
-                      rawValidPulseFractionVH="Ratio of valid pulse count to total pulses required to form the input RSLC VH image"
-                      rslcValidPixelFractionVV="Ratio of fully focused pixels to total number of pixels in the input RSLC VV mask"
-                      rawValidPulseFractionVV="Ratio of valid pulse count to total pulses required to form the input RSLC VV image"
-                      rslcValidPixelFractionRH="Ratio of fully focused pixels to total number of pixels in the input RSLC RH mask"
-                      rawValidPulseFractionRH="Ratio of valid pulse count to total pulses required to form the input RSLC RH image"
-                      rslcValidPixelFractionRV="Ratio of fully focused pixels to total number of pixels in the input RSLC RV mask"
-                      rawValidPulseFractionRV="Ratio of valid pulse count to total pulses required to form the input RSLC RV image"
-                      rslcValidPixelFractionLH="Ratio of fully focused pixels to total number of pixels in the input RSLC LH mask"
-                      rawValidPulseFractionLH="Ratio of valid pulse count to total pulses required to form the input RSLC LH image"
-                      rslcValidPixelFractionLV="Ratio of fully focused pixels to total number of pixels in the input RSLC LV mask"
-                      rawValidPulseFractionLV="Ratio of valid pulse count to total pulses required to form the input RSLC LV image"
+                      rslc_valid_pixel_fraction_hh="Ratio of fully focused pixels to total number of pixels in the input RSLC HH mask"
+                      raw_valid_pulse_fraction_hh="Ratio of valid pulse count to total pulses required to form the input RSLC HH image"
+                      rslc_valid_pixel_fraction_hv="Ratio of fully focused pixels to total number of pixels in the input RSLC HV mask"
+                      raw_valid_pulse_fraction_hv="Ratio of valid pulse count to total pulses required to form the input RSLC HV image"
+                      rslc_valid_pixel_fraction_vh="Ratio of fully focused pixels to total number of pixels in the input RSLC VH mask"
+                      raw_valid_pulse_fraction_vh="Ratio of valid pulse count to total pulses required to form the input RSLC VH image"
+                      rslc_valid_pixel_fraction_vv="Ratio of fully focused pixels to total number of pixels in the input RSLC VV mask"
+                      raw_valid_pulse_fraction_vv="Ratio of valid pulse count to total pulses required to form the input RSLC VV image"
+                      rslc_valid_pixel_fraction_rh="Ratio of fully focused pixels to total number of pixels in the input RSLC RH mask"
+                      raw_valid_pulse_fraction_rh="Ratio of valid pulse count to total pulses required to form the input RSLC RH image"
+                      rslc_valid_pixel_fraction_rv="Ratio of fully focused pixels to total number of pixels in the input RSLC RV mask"
+                      raw_valid_pulse_fraction_rv="Ratio of valid pulse count to total pulses required to form the input RSLC RV image"
+                      rslc_valid_pixel_fraction_lh="Ratio of fully focused pixels to total number of pixels in the input RSLC LH mask"
+                      raw_valid_pulse_fraction_lh="Ratio of valid pulse count to total pulses required to form the input RSLC LH image"
+                      rslc_valid_pixel_fraction_lv="Ratio of fully focused pixels to total number of pixels in the input RSLC LV mask"
+                      raw_valid_pulse_fraction_lv="Ratio of valid pulse count to total pulses required to form the input RSLC LV image"
                       grid_mapping="projection">Bitwise OR of input data exception codes for each image pixel (0: no anomaly, 2: NISAR LSAR qFSP-H1 sample slip). Also includes OR of validity mask bits, where each bit is set on for fully-focused data or off for partially focused or missing data (256:HH, 512:HV, 1024:VH, 2048:VV, 4096:LH, 8192:LV, 16384:RH, 32768:RV)</annotation>
         </integer>
         <real name="/science/LSAR/GCOV/grids/frequencyB/HHHH"
@@ -1615,7 +1615,7 @@
                       sample_stddev="Standard deviation of the numeric data points"
                       _FillValue="nan"
                       grid_mapping="projection"
-                      units="1">Noise equivalent backscatter in linear scale (units of DN^2)</annotation>
+                      units="1">Noise equivalent backscatter in linear scale, expressed according to the backscatter normalization convention used for the primary data in this product</annotation>
         </real>
         <real name="/science/LSAR/GCOV/metadata/calibrationInformation/frequencyA/noiseEquivalentBackscatter/HV"
               shape="calibrationScaleShape"
@@ -1629,7 +1629,7 @@
                       sample_stddev="Standard deviation of the numeric data points"
                       _FillValue="nan"
                       grid_mapping="projection"
-                      units="1">Noise equivalent backscatter in linear scale (units of DN^2)</annotation>
+                      units="1">Noise equivalent backscatter in linear scale, expressed according to the backscatter normalization convention used for the primary data in this product</annotation>
         </real>
         <real name="/science/LSAR/GCOV/metadata/calibrationInformation/frequencyA/noiseEquivalentBackscatter/VH"
               shape="calibrationScaleShape"
@@ -1643,7 +1643,7 @@
                       sample_stddev="Standard deviation of the numeric data points"
                       _FillValue="nan"
                       grid_mapping="projection"
-                      units="1">Noise equivalent backscatter in linear scale (units of DN^2)</annotation>
+                      units="1">Noise equivalent backscatter in linear scale, expressed according to the backscatter normalization convention used for the primary data in this product</annotation>
         </real>
         <real name="/science/LSAR/GCOV/metadata/calibrationInformation/frequencyA/noiseEquivalentBackscatter/VV"
               shape="calibrationScaleShape"
@@ -1657,7 +1657,7 @@
                       sample_stddev="Standard deviation of the numeric data points"
                       _FillValue="nan"
                       grid_mapping="projection"
-                      units="1">Noise equivalent backscatter in linear scale (units of DN^2)</annotation>
+                      units="1">Noise equivalent backscatter in linear scale, expressed according to the backscatter normalization convention used for the primary data in this product</annotation>
         </real>
         <real name="/science/LSAR/GCOV/metadata/calibrationInformation/frequencyA/noiseEquivalentBackscatter/RH"
               shape="calibrationScaleShape"
@@ -1671,7 +1671,7 @@
                       sample_stddev="Standard deviation of the numeric data points"
                       _FillValue="nan"
                       grid_mapping="projection"
-                      units="1">Noise equivalent backscatter in linear scale (units of DN^2)</annotation>
+                      units="1">Noise equivalent backscatter in linear scale, expressed according to the backscatter normalization convention used for the primary data in this product</annotation>
         </real>
         <real name="/science/LSAR/GCOV/metadata/calibrationInformation/frequencyA/noiseEquivalentBackscatter/RV"
               shape="calibrationScaleShape"
@@ -1685,7 +1685,7 @@
                       sample_stddev="Standard deviation of the numeric data points"
                       _FillValue="nan"
                       grid_mapping="projection"
-                      units="1">Noise equivalent backscatter in linear scale (units of DN^2)</annotation>
+                      units="1">Noise equivalent backscatter in linear scale, expressed according to the backscatter normalization convention used for the primary data in this product</annotation>
         </real>
         <real name="/science/LSAR/GCOV/metadata/calibrationInformation/frequencyB/noiseEquivalentBackscatter/HH"
               shape="calibrationScaleShape"
@@ -1699,7 +1699,7 @@
                       sample_stddev="Standard deviation of the numeric data points"
                       _FillValue="nan"
                       grid_mapping="projection"
-                      units="1">Noise equivalent backscatter in linear scale (units of DN^2)</annotation>
+                      units="1">Noise equivalent backscatter in linear scale, expressed according to the backscatter normalization convention used for the primary data in this product</annotation>
         </real>
         <integer name="/science/LSAR/GCOV/metadata/calibrationInformation/frequencyB/noiseEquivalentBackscatter/projection"
                  shape="scalar"
@@ -1757,7 +1757,7 @@
                       sample_stddev="Standard deviation of the numeric data points"
                       _FillValue="nan"
                       grid_mapping="projection"
-                      units="1">Noise equivalent backscatter in linear scale (units of DN^2)</annotation>
+                      units="1">Noise equivalent backscatter in linear scale, expressed according to the backscatter normalization convention used for the primary data in this product</annotation>
         </real>
         <real name="/science/LSAR/GCOV/metadata/calibrationInformation/frequencyB/noiseEquivalentBackscatter/VH"
               shape="calibrationScaleShape"
@@ -1771,7 +1771,7 @@
                       sample_stddev="Standard deviation of the numeric data points"
                       _FillValue="nan"
                       grid_mapping="projection"
-                      units="1">Noise equivalent backscatter in linear scale (units of DN^2)</annotation>
+                      units="1">Noise equivalent backscatter in linear scale, expressed according to the backscatter normalization convention used for the primary data in this product</annotation>
         </real>
         <real name="/science/LSAR/GCOV/metadata/calibrationInformation/frequencyB/noiseEquivalentBackscatter/VV"
               shape="calibrationScaleShape"
@@ -1785,7 +1785,7 @@
                       sample_stddev="Standard deviation of the numeric data points"
                       _FillValue="nan"
                       grid_mapping="projection"
-                      units="1">Noise equivalent backscatter in linear scale (units of DN^2)</annotation>
+                      units="1">Noise equivalent backscatter in linear scale, expressed according to the backscatter normalization convention used for the primary data in this product</annotation>
         </real>
         <real name="/science/LSAR/GCOV/metadata/calibrationInformation/frequencyB/noiseEquivalentBackscatter/RH"
               shape="calibrationScaleShape"
@@ -1799,7 +1799,7 @@
                       sample_stddev="Standard deviation of the numeric data points"
                       _FillValue="nan"
                       grid_mapping="projection"
-                      units="1">Noise equivalent backscatter in linear scale (units of DN^2)</annotation>
+                      units="1">Noise equivalent backscatter in linear scale, expressed according to the backscatter normalization convention used for the primary data in this product</annotation>
         </real>
         <real name="/science/LSAR/GCOV/metadata/calibrationInformation/frequencyB/noiseEquivalentBackscatter/RV"
               shape="calibrationScaleShape"
@@ -1813,7 +1813,7 @@
                       sample_stddev="Standard deviation of the numeric data points"
                       _FillValue="nan"
                       grid_mapping="projection"
-                      units="1">Noise equivalent backscatter in linear scale (units of DN^2)</annotation>
+                      units="1">Noise equivalent backscatter in linear scale, expressed according to the backscatter normalization convention used for the primary data in this product</annotation>
         </real>
         <!-- End of noise patterns -->
 
@@ -2544,19 +2544,19 @@
                 name="/science/LSAR/GCOV/metadata/processingInformation/parameters/rtc/inputBackscatterNormalizationConvention"
                 shape="scalar">
                 <annotation app="conformance"
-                            lang="en">Backscatter normalization convention of the source data</annotation>
+                            lang="en">Backscatter normalization convention of the source data, either "Beta0", "Sigma0", or "Gamma0"</annotation>
         </string>
         <string length="0"
                 name="/science/LSAR/GCOV/metadata/processingInformation/parameters/rtc/outputBackscatterNormalizationConvention"
                 shape="scalar">
                 <annotation app="conformance"
-                            lang="en">Backscatter normalization convention of the primary data associated with this product</annotation>
+                            lang="en">Backscatter normalization convention of the primary data associated with this product, either "Beta0", "Sigma0", or "Gamma0"</annotation>
         </string>
         <string length="0"
                 name="/science/LSAR/GCOV/metadata/processingInformation/parameters/rtc/outputBackscatterExpressionConvention"
                 shape="scalar">
                 <annotation app="conformance"
-                            lang="en">Backscatter expression convention</annotation>
+                            lang="en">Backscatter expression convention, either "Linear amplitude", "Linear power" or "Decibels (dB)"</annotation>
         </string>
         <string length="0"
                 name="/science/LSAR/GCOV/metadata/processingInformation/parameters/rtc/memoryMode"
@@ -2826,6 +2826,18 @@
           <annotation app="conformance"
                       lang="en">Geocoding algorithm</annotation>
         </string>
+        <string length="0"
+              name="/science/LSAR/GCOV/metadata/processingInformation/algorithms/noiseCorrectionAlgorithm"
+              shape="scalar">
+          <annotation app="conformance"
+                      lang="en">Noise correction algorithm</annotation>
+        </string>
+        <string length="0"
+              name="/science/LSAR/GCOV/metadata/processingInformation/algorithms/noiseCorrectionAlgorithmReference"
+              shape="scalar">
+          <annotation app="conformance"
+                      lang="en">Reference to the noise correction algorithm</annotation>
+        </string> 
         <string length="0"
               name="/science/LSAR/GCOV/metadata/processingInformation/algorithms/radiometricTerrainCorrection"
               shape="scalar">
@@ -3157,6 +3169,125 @@
           <annotation app="conformance"
                       lang="en">Unique granule identification name of the source data</annotation>
         </string>
+
+
+        <!-- Start of noise pattern -->
+        <!-- Ideally corresponds to number of available polarizations -->
+        <real name="/science/LSAR/GCOV/metadata/sourceData/calibrationInformation/frequencyA/noiseEquivalentBackscatter/zeroDopplerTime"
+              shape="sourceDataCalibrationTimeLength"
+              width="64">
+              <annotation app="conformance"
+                          lang="en"
+                          units="seconds since YYYY-mm-ddTHH:MM:SS">Vector of zero Doppler azimuth times, measured relative to a UTC epoch, corresponding to source data calibration noiseEquivalentBackscatter records</annotation>
+        </real>
+        <real name="/science/LSAR/GCOV/metadata/sourceData/calibrationInformation/frequencyA/noiseEquivalentBackscatter/slantRange"
+              shape="sourceDataCalibrationSlantRangeWidth"
+              width="64">
+              <annotation app="conformance"
+                          lang="en"
+                          units="meters">Slant range dimension corresponding to source data calibration noiseEquivalentBackscatter records</annotation>
+        </real>
+        <real name="/science/LSAR/GCOV/metadata/sourceData/calibrationInformation/frequencyA/noiseEquivalentBackscatter/HH"
+              shape="sourceDataCalibrationScaleShape"
+              width="32">
+          <annotation app="conformance"
+                      lang="en"
+                      units="1">Source Data noise equivalent backscatter in linear scale, expressed in source data units (units of DN^2)</annotation>
+        </real>
+        <real name="/science/LSAR/GCOV/metadata/sourceData/calibrationInformation/frequencyA/noiseEquivalentBackscatter/HV"
+              shape="sourceDataCalibrationScaleShape"
+              width="32">
+          <annotation app="conformance"
+                      lang="en"
+                      units="1">Source Data noise equivalent backscatter in linear scale, expressed in source data units (units of DN^2)</annotation>
+        </real>
+        <real name="/science/LSAR/GCOV/metadata/sourceData/calibrationInformation/frequencyA/noiseEquivalentBackscatter/VH"
+              shape="sourceDataCalibrationScaleShape"
+              width="32">
+          <annotation app="conformance"
+                      lang="en"
+                      units="1">Source Data noise equivalent backscatter in linear scale, expressed in source data units (units of DN^2)</annotation>
+        </real>
+        <real name="/science/LSAR/GCOV/metadata/sourceData/calibrationInformation/frequencyA/noiseEquivalentBackscatter/VV"
+              shape="sourceDataCalibrationScaleShape"
+              width="32">
+          <annotation app="conformance"
+                      lang="en"
+                      units="1">Source Data noise equivalent backscatter in linear scale, expressed in source data units (units of DN^2)</annotation>
+        </real>
+        <real name="/science/LSAR/GCOV/metadata/sourceData/calibrationInformation/frequencyA/noiseEquivalentBackscatter/RH"
+              shape="sourceDataCalibrationScaleShape"
+              width="32">
+          <annotation app="conformance"
+                      lang="en"
+                      units="1">Source Data noise equivalent backscatter in linear scale, expressed in source data units (units of DN^2)</annotation>
+        </real>
+        <real name="/science/LSAR/GCOV/metadata/sourceData/calibrationInformation/frequencyA/noiseEquivalentBackscatter/RV"
+              shape="sourceDataCalibrationScaleShape"
+              width="32">
+          <annotation app="conformance"
+                      lang="en"
+                      units="1">Source Data noise equivalent backscatter in linear scale, expressed in source data units (units of DN^2)</annotation>
+        </real>
+        <real name="/science/LSAR/GCOV/metadata/sourceData/calibrationInformation/frequencyB/noiseEquivalentBackscatter/HH"
+              shape="sourceDataCalibrationScaleShape"
+              width="32">
+          <annotation app="conformance"
+                      lang="en"
+                      units="1">Source Data noise equivalent backscatter in linear scale, expressed in source data units (units of DN^2)</annotation>
+        </real>
+        <real name="/science/LSAR/GCOV/metadata/sourceData/calibrationInformation/frequencyB/noiseEquivalentBackscatter/zeroDopplerTime"
+              shape="sourceDataCalibrationTimeLength"
+              width="64">
+              <annotation app="conformance"
+                          lang="en"
+                          units="seconds since YYYY-mm-ddTHH:MM:SS">Vector of zero Doppler azimuth times, measured relative to a UTC epoch, corresponding to source data calibration noiseEquivalentBackscatter records</annotation>
+        </real>
+        <real name="/science/LSAR/GCOV/metadata/sourceData/calibrationInformation/frequencyB/noiseEquivalentBackscatter/slantRange"
+              shape="sourceDataCalibrationSlantRangeWidth"
+              width="64">
+              <annotation app="conformance"
+                          lang="en"
+                          units="meters">Slant range dimension corresponding to source data calibration noiseEquivalentBackscatter records</annotation>
+        </real>
+        <real name="/science/LSAR/GCOV/metadata/sourceData/calibrationInformation/frequencyB/noiseEquivalentBackscatter/HV"
+              shape="sourceDataCalibrationScaleShape"
+              width="32">
+          <annotation app="conformance"
+                      lang="en"
+                      units="1">Source Data noise equivalent backscatter in linear scale, expressed in source data units (units of DN^2)</annotation>
+        </real>
+        <real name="/science/LSAR/GCOV/metadata/sourceData/calibrationInformation/frequencyB/noiseEquivalentBackscatter/VH"
+              shape="sourceDataCalibrationScaleShape"
+              width="32">
+          <annotation app="conformance"
+                      lang="en"
+                      units="1">Source Data noise equivalent backscatter in linear scale, expressed in source data units (units of DN^2)</annotation>
+        </real>
+        <real name="/science/LSAR/GCOV/metadata/sourceData/calibrationInformation/frequencyB/noiseEquivalentBackscatter/VV"
+              shape="sourceDataCalibrationScaleShape"
+              width="32">
+          <annotation app="conformance"
+                      lang="en"
+                      units="1">Source Data noise equivalent backscatter in linear scale, expressed in source data units (units of DN^2)</annotation>
+        </real>
+        <real name="/science/LSAR/GCOV/metadata/sourceData/calibrationInformation/frequencyB/noiseEquivalentBackscatter/RH"
+              shape="sourceDataCalibrationScaleShape"
+              width="32">
+          <annotation app="conformance"
+                      lang="en"
+                      units="1">Source Data noise equivalent backscatter in linear scale, expressed in source data units (units of DN^2)</annotation>
+        </real>
+        <real name="/science/LSAR/GCOV/metadata/sourceData/calibrationInformation/frequencyB/noiseEquivalentBackscatter/RV"
+              shape="sourceDataCalibrationScaleShape"
+              width="32">
+          <annotation app="conformance"
+                      lang="en"
+                      units="1">Source Data noise equivalent backscatter in linear scale, expressed in source data units (units of DN^2)</annotation>
+        </real>
+        <!-- End of noise patterns -->
+        
+
         <string name="/science/LSAR/GCOV/metadata/sourceData/processingInformation/parameters/runConfigurationContents"
               length="0"
               shape="scalar">
@@ -3770,6 +3901,29 @@
                name="sourceDataDopplerCentroidTimeLength"/>
     <dimension extent="0"
                name="sourceDataDopplerCentroidSlantRangeWidth"/>
+    </shape>
+    <shape name="sourceDataCalibrationTimeLength"
+           order="slowest...fastest">
+           <annotation app="conformance"
+                       lang="en">Length of source data calibration LUTs</annotation>
+           <dimension extent="0"
+                      name="sourceDataCalibrationTimeLength"/>
+    </shape>
+    <shape name="sourceDataCalibrationSlantRangeWidth"
+           order="slowest...fastest">
+           <annotation app="conformance"
+                       lang="en">Width of source data calibration LUTs</annotation>
+           <dimension extent="0"
+                      name="sourceDataCalibrationSlantRangeWidth"/>
+    </shape>
+    <shape name="sourceDataCalibrationScaleShape"
+           order="slowest...fastest">
+           <annotation app="conformance"
+                       lang="en">Shape of source data calibration LUTs</annotation>
+           <dimension extent="0"
+                      name="sourceDataCalibrationTimeLength"/>
+           <dimension extent="0"
+                      name="sourceDataCalibrationSlantRangeWidth"/>
     </shape>
     <!-- Orbit related shape -->
     <shape name="orbitListLength"

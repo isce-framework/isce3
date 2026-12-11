@@ -55,8 +55,12 @@ runconfig:
             # SAS writes output product to the following file. PGE may rename.
             # After the SAS completes, the PGE wrapper renames the product file
             # according to proper file naming conventions.
-            # In INSAR mode, GUNW, GOFF, RIFG, ROFF, and RUNW will be prepended
-            # to sas_output_file
+            # The behavior of this field in InSAR is as follows: For any filepath
+            # input here e.g. output/product.h5, the filename given will be prepended
+            # with each product produced, so for a run producing RUNW, RIFG, GUNW:
+            # - output/RIFG_product.h5
+            # - output/RUNW_product.h5
+            # - output/GUNW_product.h5
             sas_output_file: _product.h5
 
             # REQUIRED for QA. NOT REQUIRED if only running Product SAS.
@@ -914,7 +918,7 @@ runconfig:
                 bridge:
                     enabled: True
                     # Maximum radius used when bridging disconnected regions.
-                    bridge_radius: 500
+                    bridge_radius: 300
                     # Size of the structuring element used for erosion
                     # during bridge labeling.
                     bridge_erosion_size: 2
@@ -930,6 +934,14 @@ runconfig:
             correction_luts:
                 # Boolean flag to activate/deactivate model-based solid earth tide corrections
                 solid_earth_tides_enabled: True
+
+            tec_correction:
+                apply_slant_range_correction: True
+                apply_azimuth_correction: True
+                use_total_tec_only: False
+                ignore_invalid_topside_tec: True
+                polyfit_tec_profile: False
+                num_sigma: 1.5
 
             # Set of options to enable compression, choose compression level,
             # chunk size and shuffle filter
