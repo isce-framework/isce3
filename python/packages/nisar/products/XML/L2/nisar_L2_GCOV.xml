@@ -2853,6 +2853,18 @@
                       lang="en">DEM interpolation method</annotation>
         </string>
         <string length="0"
+              name="/science/LSAR/GCOV/metadata/processingInformation/algorithms/processingFiltering"
+              shape="scalar">
+          <annotation app="conformance"
+                      lang="en">Filtering algorithm</annotation>
+        </string>
+        <string length="0"
+              name="/science/LSAR/GCOV/metadata/processingInformation/algorithms/processingFilteringAlgorithmReference"
+              shape="scalar">
+          <annotation app="conformance"
+                      lang="en">Reference to the filtering algorithm</annotation>
+        </string>
+        <string length="0"
               name="/science/LSAR/GCOV/metadata/processingInformation/algorithms/geocoding"
               shape="scalar">
           <annotation app="conformance"
