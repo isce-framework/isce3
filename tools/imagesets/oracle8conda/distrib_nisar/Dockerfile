@@ -1,6 +1,9 @@
 ARG distrib_img
 # create intermediate image to hide credentials
-FROM alpine
+ARG repository=public.ecr.aws/docker/library/alpine
+ARG tag=3.23.8
+ARG digest=sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+FROM ${repository}:${tag}@${digest}
 
 # install git
 RUN apk add git
