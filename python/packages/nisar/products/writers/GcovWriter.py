@@ -521,6 +521,12 @@ class GcovWriter(BaseL2WriterSingleInput):
                 self.output_hdf5_obj[axis_path].attrs[
                     "pixel_coordinate_convention"] = np.bytes_('center')
 
+                # Vector length: "xCoordinateSize" or "yCoordinateSize"
+                axis_length_path = f'{output_grids_freq_full_path}/{axis[:-1]}Size'
+                self.set_value(axis_length_path,
+                               self.output_hdf5_obj[axis_path][()],
+                               format_function=np.uint64)
+
             # Geocode the uint16 inputDataExceptionMask using
             # 65535 (2**16 - 1) as the fill value.
             self.geocode_lut(f'{output_grids_freq_path}',

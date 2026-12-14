@@ -333,6 +333,22 @@
                           pixel_coordinate_convention="center"
                           units="meters">Y coordinates in specified projection</annotation>
         </real>
+        <integer name="/science/LSAR/GCOV/grids/frequencyA/xCoordinateSize"
+              shape="scalar"
+              signed="false"
+              width="64">
+              <annotation app="conformance"
+                          lang="en"
+                          units="1">Number of X-coordinate positions of the GCOV covariance terms at frequency A</annotation>
+        </integer>
+        <integer name="/science/LSAR/GCOV/grids/frequencyA/yCoordinateSize"
+              shape="scalar"
+              signed="false"
+              width="64">
+              <annotation app="conformance"
+                          lang="en"
+                          units="1">Number of Y-coordinate positions of the GCOV covariance terms at frequency A</annotation>
+        </integer>
 
         <!-- 2D CF compliant rasters -->
         <!-- Number of layers in actual product will depend on list of available polarizations above -->
@@ -748,6 +764,22 @@
                           pixel_coordinate_convention="center"
                           units="meters">Y coordinates in specified projection</annotation>
         </real>
+        <integer name="/science/LSAR/GCOV/grids/frequencyB/xCoordinateSize"
+              shape="scalar"
+              signed="false"
+              width="64">
+              <annotation app="conformance"
+                          lang="en"
+                          units="1">Number of X-coordinate positions of the GCOV covariance terms at frequency B</annotation>
+        </integer>
+        <integer name="/science/LSAR/GCOV/grids/frequencyB/yCoordinateSize"
+              shape="scalar"
+              signed="false"
+              width="64">
+              <annotation app="conformance"
+                          lang="en"
+                          units="1">Number of Y-coordinate positions of the GCOV covariance terms at frequency B</annotation>
+        </integer>
 
         <!-- 2D CF compliant rasters -->
         <!-- Number of layers in actual product will depend on list of available polarizations above -->
