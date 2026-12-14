@@ -484,12 +484,13 @@ class GcovWriter(BaseL2WriterSingleInput):
             self.set_value(
                 '{PRODUCT}/metadata/ceosAnalysisReadyData/'
                 'ceosAnalysisReadyDataProductType',
-                'Normalised Covariance Matrix (CovMat)')
+                'Normalized Radar Backscatter (NRB),'
+                ' Polarimetric Radar (POL)')
         else:
             self.set_value(
                 '{PRODUCT}/metadata/ceosAnalysisReadyData/'
                 'ceosAnalysisReadyDataProductType',
-                'Normalised Radar Backscatter (NRB)')
+                'Normalized Radar Backscatter (NRB)')
 
         self.set_value(
             '{PRODUCT}/metadata/ceosAnalysisReadyData/'
@@ -660,20 +661,42 @@ class GcovWriter(BaseL2WriterSingleInput):
             'processing/dem_interpolation_method',
             format_function=str.title)
 
-        # Add geocoding algorithm reference
+        # Add information about the geocoding and filtering algorithms.
+        # For NISAR GCOV products, filtering and geocoding are performed
+        # in the same processing step using the same algorithms.
         geocoding_algorithm = self.cfg['processing']['geocode'][
             'algorithm_type']
         if geocoding_algorithm == 'area_projection':
             geocoding_algorithm_name = ('Area-Based SAR Geocoding with'
                                         ' Adaptive Multilooking (GEO-AP).'
                                         ' DOI: 10.1109/TGRS.2022.3147472')
+            geocoding_algorithm_reference = \
+                ('Gustavo H. X. Shiroma, Marco Lavalle, and Sean M. Buckley,'
+                 ' "An Area-Based Projection Algorithm for SAR Radiometric'
+                 ' Terrain Correction and Geocoding," in IEEE Transactions'
+                 ' on Geoscience and Remote Sensing, vol. 60, pp. 1-23, 2022,'
+                 ' Art no. 5222723, doi: 10.1109/TGRS.2022.3147472.')
         else:
             geocoding_algorithm_name = geocoding_algorithm
+            geocoding_algorithm_reference = '(NOT SPECIFIED)'
 
         self.set_value(
             '{PRODUCT}/metadata/processingInformation/algorithms/'
             'geocoding',
             geocoding_algorithm_name)
+        self.set_value(
+            '{PRODUCT}/metadata/processingInformation/algorithms/'
+            'geocodingAlgorithmReference',
+            geocoding_algorithm_reference)
+
+        self.set_value(
+            '{PRODUCT}/metadata/processingInformation/algorithms/'
+            'processingFiltering',
+            geocoding_algorithm_name)
+        self.set_value(
+            '{PRODUCT}/metadata/processingInformation/algorithms/'
+            'processingFilteringAlgorithmReference',
+            geocoding_algorithm_reference)
 
         # Add RTC algorithm reference
         rtc_algorithm = self.cfg['processing']['rtc'][
@@ -736,22 +759,6 @@ class GcovWriter(BaseL2WriterSingleInput):
             '{PRODUCT}/metadata/processingInformation/algorithms/'
             'radiometricTerrainCorrectionAlgorithmReference',
             rtc_algorithm_reference)
-
-        # TODO: add references to the other geocoding algorithms
-        if geocoding_algorithm == 'area_projection':
-            geocoding_algorithm_reference = \
-                ('Gustavo H. X. Shiroma, Marco Lavalle, and Sean M. Buckley,'
-                 ' "An Area-Based Projection Algorithm for SAR Radiometric'
-                 ' Terrain Correction and Geocoding," in IEEE Transactions'
-                 ' on Geoscience and Remote Sensing, vol. 60, pp. 1-23, 2022,'
-                 ' Art no. 5222723, doi: 10.1109/TGRS.2022.3147472.')
-        else:
-            geocoding_algorithm_reference = '(NOT SPECIFIED)'
-
-        self.set_value(
-            '{PRODUCT}/metadata/processingInformation/algorithms/'
-            'geocodingAlgorithmReference',
-            geocoding_algorithm_reference)
 
         # populate preprocessing parameters
         for frequency, _ in self.freq_pols_dict.items():
