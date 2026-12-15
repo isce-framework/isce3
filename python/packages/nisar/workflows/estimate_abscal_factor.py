@@ -17,7 +17,7 @@ from scipy.integrate import quad
 from scipy.optimize import root_scalar
 
 import isce3
-from isce3.core import abs2
+from isce3.core import abs2, pow2db
 import nisar
 
 log = logging.getLogger("nisar.workflows.estimate_abscal_factor")
@@ -80,10 +80,9 @@ def get_window_correction(weights):
     """
     Compute the radiometric correction factor for a windowing function.
 
-    The correction factor accounts for the power loss due to apodization
-    (windowing) relative to a rectangular window. It is computed as the ratio of
-    the IRF mainlobe area density (area/width) for the windowed response to that
-    of a rectangular window.
+    The correction factor accounts for variations in the mainlobe power due to
+    apodization (windowing).  It is computed as the ratio of the total area
+    under the IRF to the (FWHM * peak) area.
 
     Parameters
     ----------
@@ -93,13 +92,14 @@ def get_window_correction(weights):
     Returns
     -------
     float
-        Window correction factor (dimensionless, typically < 1).
+        Window correction factor (dimensionless).
     """
     # Note that DTFT is periodic, so limit integration to one period.
     t_max = len(weights) / 2
-    width_win, area_win = get_irf_width_area(make_irf(weights), t_max=t_max)
-    width_box, area_box = get_irf_width_area(make_irf(np.absolute(weights) > 0.0), t_max=t_max)
-    return area_win / width_win / (area_box / width_box)
+    irf = make_irf(weights)
+    peak = abs2(irf(0.0))  # NOTE should be 1.0 due to normalize=True
+    width_win, area_win = get_irf_width_area(irf, t_max=t_max)
+    return area_win / (peak * width_win)
 
 def get_abscal_correction(rslc):
     """
@@ -123,7 +123,7 @@ def get_abscal_correction(rslc):
     weights_rg, _, _ = rslc.rangeChirpWeighting
     corr_az = get_window_correction(weights_az)
     corr_rg = get_window_correction(weights_rg)
-    return corr_rg * corr_az
+    return float(corr_rg * corr_az)
 
 class DateTimeEncoder(json.JSONEncoder):
     def default(self, obj):
@@ -363,7 +363,10 @@ def estimate_abscal_factor(
     if power_method == "adjusted_box":
         meas_power_method = "box"
         window_correction = get_abscal_correction(rslc)
-        log.info(f"Will adjust 'box' RCS estimates by {window_correction = }")
+        log.info("Will adjust 'box' RCS estimates by window_correction (linear)"
+                 f" = {window_correction}")
+        log.info("Will adjust 'box' RCS estimates by window_correction (dB)"
+                 f" = {pow2db(window_correction):+0.2f}")
 
     # Estimate the absolute calibration error (the ratio of the measured RCS to the
     # predicted RCS) for a single corner reflector.
@@ -377,6 +380,8 @@ def estimate_abscal_factor(
             wavelength=radar_grid.wavelength,
             look_side=radar_grid.lookside,
         )
+        log.info(f"{cr.id} predicted RCS (m^2) = {predicted_rcs}")
+        log.info(f"{cr.id} predicted RCS (dBsm) = {pow2db(predicted_rcs):0.2f}")
 
         measured_rcs = isce3.cal.measure_target_rcs(
             target_llh=cr.llh,
@@ -392,6 +397,9 @@ def estimate_abscal_factor(
             power_method=meas_power_method,
             pthresh=pthresh,
         )
+        log.info(f"{cr.id} measured RCS (m^2) = {measured_rcs * window_correction}")
+        log.info(f"{cr.id} measured RCS (dBsm) = "
+                 f"{pow2db(measured_rcs * window_correction):.2f}")
 
         return measured_rcs / predicted_rcs * window_correction
 
