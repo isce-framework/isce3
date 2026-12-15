@@ -91,7 +91,6 @@ jobs:
       - name: Setup Environment
         uses: mamba-org/setup-micromamba@v2
         with:
-          micromamba-version: '1.5.10-0'
           environment-file: ${{ env.env-file }}
           environment-name: isce3
           create-args: >-
@@ -102,17 +101,11 @@ jobs:
         run: |
           micromamba install -c nvidia cuda
 
-      # Fix missing conda command on macOS
-      - name: macOS conda command fixup
-        if: runner.os == 'macOS'
-        run: |
-          micromamba install conda
-
       # Preset environment variables in the conda environment for later steps
       - name: Environment Variables Preset
         run: |
-          conda env config vars set ISCE3_PREFIX=$GITHUB_WORKSPACE/install
-          conda env config vars set PYTHONPATH=$PYTHONPATH:$GITHUB_WORKSPACE/install/packages
+          micromamba env config vars set ISCE3_PREFIX=$GITHUB_WORKSPACE/install
+          micromamba env config vars set PYTHONPATH=$PYTHONPATH:$GITHUB_WORKSPACE/install/packages
 
       # Get cmake command configured with relevant build information
       - name: Configure cmake
@@ -144,11 +137,11 @@ jobs:
         # Depending on the Linux flavor, the install dir name could be 'lib64' or 'lib'.
         run: |
           if [ "$RUNNER_OS" == "macOS" ]; then
-            conda env config vars set DYLD_LIBRARY_PATH=$DYLD_LIBRARY_PATH:$ISCE3_PREFIX/lib
+            micromamba env config vars set DYLD_LIBRARY_PATH=$DYLD_LIBRARY_PATH:$ISCE3_PREFIX/lib
           elif test -d "$ISCE3_PREFIX/lib64"; then
-            conda env config vars set LD_LIBRARY_PATH=$LD_LIBRARY_PATH:$ISCE3_PREFIX/lib64
+            micromamba env config vars set LD_LIBRARY_PATH=$LD_LIBRARY_PATH:$ISCE3_PREFIX/lib64
           else
-            conda env config vars set LD_LIBRARY_PATH=$LD_LIBRARY_PATH:$ISCE3_PREFIX/lib
+            micromamba env config vars set LD_LIBRARY_PATH=$LD_LIBRARY_PATH:$ISCE3_PREFIX/lib
           fi
 
       # Run ctest on the project with the intended test exclusions for this run
