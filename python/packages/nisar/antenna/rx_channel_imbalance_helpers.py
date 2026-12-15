@@ -9,16 +9,18 @@ import numpy as np
 from nisar.products.readers.Raw import (
     Raw, chirpcorrelator_caltype_from_raw, caltone_frequency_from_raw
 )
-from nisar.antenna import get_calib_range_line_idx
+from nisar.antenna import (
+    get_calib_range_line_idx, CalPath
+)
 
 
 log = logging.getLogger("nisar.antenna.rx_channel_imbalance_helpers")
 
-# A constant used for normalizing magnitude of Caltone in function
+# A constant used for normalizing magnitude of BYPASS in function
 # "compute_rx_channel_imbalance". The value is obtained from H-pol HRT
 # of RCID=240 collected on 02/09/2026 to avoid noticeable change
 # in already-computed AbsCal.
-CALTONE_NORM = 2082.0
+BYPASS_NORM = 2908.437
 
 
 @dataclass(frozen=True)
@@ -176,25 +178,161 @@ def compute_rx_channel_imbalance(
     )
     # Get active RX channel indicies
     idx_rxs_active = raw.getListOfRxTRMs(freq_band, txrx_pol) - 1
-    caltone_ofs_mag = np.sqrt(np.nanmean(
-        np.abs(caltone_mean[idx_rxs_active]) ** 2
-    ))
-    # Form complex scalar offset whose magnitude comes from caltone
-    # averaged power among all active channels while its phase is computed
-    # from average phase of LNA among all channels.
-    # Note that LNA and Caltone share the same RF path but at different
-    # frequency!
-    # One can use BYPASS cal for phase offset instead of LNA to capture
-    # phase jumps due to waveform generator reset (a common source).
-    lna_ofs_phs = np.nanmean(
-        np.unwrap(np.angle(lna_mean[idx_rxs_active]))
-    )
-    scalar_ofs = (caltone_ofs_mag / CALTONE_NORM) * np.exp(1j * lna_ofs_phs)
+    # Form complex scalar offset whose magnitude and phase come from BYPASS
+    # Cal averaged among all active channels.
+    # The magnitude part shall be true peak of three-tap correlator per pol
+    # while its phase is computed at a fixed pol-independent delay to capture
+    # time-variant power and phase variation of the wavefrom generator network.
+    # BYPASS is closest path to waveform generator and synthesizer common
+    # among all RXs while including the undesired part of Caltone path
+    # (Assuming RX AUTOCAL=ON) that is different from echo path on receive
+    # side (excluding Anti-aliasing BPF) to be removed during antenna
+    # calibration. This scalar will track and remove this time-variant
+    # bias from time-invariant ABSCAL factors (stored in EXT-CAL).
+    scalar_ofs = 1.0
+    byp_avg, _ = compute_true_peak_correlator(
+        raw=raw,
+        txrx_pol=txrx_pol,
+        calpath_type=CalPath.BYPASS,
+        fixed_delay_phase=True)
+    if byp_avg is not None:
+        # get common phase and magnitude over all RXs separately
+        # to form a complex scalar based on simply BYPASS CAL
+        scalar_mag = np.sqrt(np.nanmean(np.abs(byp_avg[idx_rxs_active]) ** 2))
+        if scalar_mag > 0:
+            scalar_phs = np.nanmean(np.angle(byp_avg[idx_rxs_active]))
+            scalar_ofs = scalar_mag / BYPASS_NORM * np.exp(1j * scalar_phs)
     # peak normalized and apply complex scalar offset
     max_ratio = scalar_ofs * np.nanmax(abs(lna_caltone_ratio))
     if not np.isclose(max_ratio, 0):
         lna_caltone_ratio /= max_ratio
     return lna_caltone_ratio, n_tap_dominant, time_delays, max_ratio
+
+
+def compute_true_peak_correlator(
+    raw: Raw,
+    txrx_pol: str,
+    calpath_type: CalPath,
+    fixed_delay_phase: bool = False
+) -> Tuple[np.ndarray | None, np.ndarray | None]:
+    """
+    Returns true complex peak value and location, fractional tap value
+    within [0, 2] @ 96 MHz,  of either of three-tap correlator HPA, LNA,
+    or BYPASS set by calpath type for all 12 channels of TxRx polarization.
+
+    Parameters
+    ----------
+    raw : Raw
+        ISCE3 NISAR L0B product parser
+    txrx_pol : str
+        TxRx polarization such as HH, HV, etc
+    calpath_type : CalPath
+        Correlator calibration path type, either of HPA, BYPASS, or LNA.
+    fixed_delay_phase: bool, default=False
+        Whether or not compute phase at a fixed delay among all channels
+        or at individual peak locations w/ potentially variable delays.
+
+    Returns
+    -------
+    np.ndarray(complex) or None
+        1-D array of slow-time averaged correlator for all RX channels.
+        The size is the number of RX channels.
+        If the respecitve calpath type does not exist None will be returned
+        and a warning message will be issued!
+    np.ndarray(float) or None
+        1-D array of dominant fractional tap number of three-tap
+        chirp-correlator, a value within [0, 2] for all RX channels.
+        The size is the number of RX channels.
+        If the respecitve calpath type does not exist None will be returned
+        and a warning message will be issued!
+
+    Notes
+    -----
+    The 3-tap values are first averaged over all range lines by excluding
+    outliers via percentile (like median). The three magnitudes in dB per
+    channel are fit into second-order polynominal
+    (Taylor expansion of Sinc main lobe) and the respecive peak is located
+    by the root of the first derivative.
+
+    That leads to relative peak location with fractional value within [0, 2].
+    The true magnitude of the peak is evaluated at the peak location.
+    Finally, if the `fixed_delay_phase` is False, the true phases at
+    the indivdual peaks are evaluated by a first-order polynominal fit over
+    three unwrapped phases sitting on a carrier at chirp center frequency.
+    If the `fixed_delay_phase` is True, the phases are calculated at the fixed
+    delay from polynomials.
+    The fixed delay is either a fixed value like `1` ,polarization independent
+    (preferred),  or the average of peak location over all 12 channels
+    (polrization dependent).
+    This is suitable for separating delay variation from constant/common
+    phase coming from waveform generator and synthesizer.
+
+    The hidden assumption is that the delay of RX path doesn't change over an
+    observation, otherwise, one needs to do peak finding per range lines and
+    then report a common or highest occurrance among all range lines per
+    channel.
+
+    """
+    chp_cor, cal_type = chirpcorrelator_caltype_from_raw(
+        raw=raw,
+        txrx_pol=txrx_pol
+    )
+    n_rxs = chp_cor.shape[1]
+    idx_hpa, idx_byp, idx_lna, _ = get_calib_range_line_idx(cal_type)
+    if calpath_type == CalPath.HPA:
+        idx_cal = idx_hpa
+    elif calpath_type == CalPath.LNA:
+        idx_cal = idx_lna
+    elif calpath_type == CalPath.BYPASS:
+        idx_cal = idx_byp
+    else:
+        raise ValueError(
+            'calpath type must be either of HPA, BYPASS, LNA'
+            f'but got {calpath_type}!')
+    # check if thete is any cal signal for a selected pol
+    if idx_cal.size == 0:
+        log.warning(f'No CalPath={calpath_type.name} for Pol={txrx_pol}!')
+        return None, None
+    # get  all three taps
+    cal_mean_tap3 = np.zeros((3, n_rxs), dtype='c16')
+    for nn in range(3):
+        corr_cal = chp_cor[idx_cal, :, nn]
+        # get complex mean for all RX channels
+        cal_mean_tap3[nn] = _mean_2d(corr_cal)
+    # locate the peak as a fractional tap [0, 2] @ 96 MHz
+    t_arr = np.arange(3)
+    mag_peaks_db = np.zeros(n_rxs)
+    tap_peaks = np.zeros(n_rxs)
+    for cc in range(n_rxs):
+        tap3 = cal_mean_tap3[:, cc]
+        _check_if_zero(tap3,
+                       msg=f'{txrx_pol[0]}-pol LNA Cal for RX # {cc+1}')
+        # get peak magnitude in dB and its location
+        # from second-order polyfit of mag in dB scale
+        mag_db = _amp2db(tap3)
+        pf_coef_mag = np.polyfit(t_arr, mag_db, deg=2)
+        t_peak = -pf_coef_mag[1] / (2 * pf_coef_mag[0])
+        tap_peaks[cc] = t_peak
+        mag_peaks_db[cc] = np.polyval(pf_coef_mag, t_peak)
+    # get phase at the peak from first-deg polyfit
+    phs_peaks_rad = np.zeros(n_rxs)
+    # use fixed delay rather tha n averaged one to make it consistent
+    # between two polarization H and V!
+    t_pk_avg = 1.0  # or np.mean(tap_peaks)
+    for cc in range(n_rxs):
+        if fixed_delay_phase:
+            # common delay among all channels
+            t_peak = t_pk_avg
+        else:
+            # variable delays, @ true peak location per channel
+            t_peak = tap_peaks[cc]
+        phs_rad = _amp2rad(tap3, unwrap=True)
+        pf_coef_phs = np.polyfit(t_arr, phs_rad, deg=1)
+        phs_peaks_rad[cc] = np.polyval(pf_coef_phs, t_peak)
+    # form complex at the peak
+    cal_peaks = (10 ** (mag_peaks_db / 20)) * np.exp(
+        1j * phs_peaks_rad)
+    return cal_peaks, tap_peaks
 
 
 def get_lna_cal_mean(
@@ -520,3 +658,15 @@ def _check_if_zero(arr: np.ndarray, msg: str) -> None:
         arr[...] = 1.0
     if is_zero.any():
         warn(f'Some values are zero for {msg}!')
+
+
+def _amp2db(amp: np.ndarray) -> np.ndarray:
+    """Complex amplitude to dB"""
+    return 20 * np.log10(np.abs(amp))
+
+
+def _amp2rad(amp: np.ndarray, unwrap: bool = False) -> np.ndarray:
+    """Complex amplitude to phase (unwrapped) in radians"""
+    if unwrap:
+        return np.unwrap(np.angle(amp))
+    return np.angle(amp)
