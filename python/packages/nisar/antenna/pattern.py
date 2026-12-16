@@ -8,15 +8,24 @@ from nisar.products.readers.instrument import InstrumentParser
 from nisar.products.readers.Raw import (
     Raw, chirpcorrelator_caltype_from_raw, range_delay_sequential_tx_from_raw
 )
-from nisar.antenna import TxTrmInfo, RxTrmInfo, TxBMF, RxDBF
+from nisar.antenna import (
+    TxTrmInfo, RxTrmInfo, TxBMF, RxDBF, CalPath
+)
 from nisar.antenna.beamformer import get_pulse_index
 from nisar.antenna.rx_channel_imbalance_helpers import (
     compute_all_rx_channel_imbalances_from_l0b,
-    _is_product_from_second_band
+    _is_product_from_second_band,
+    compute_true_peak_correlator
 )
 import numpy as np
 
 log = logging.getLogger("nisar.antenna.pattern")
+
+# A constant used for normalizing magnitude of total TX power estimated
+# from HCAL and used as amplitude scalar in TX weight normalization.
+# The value is obtained from H-pol HCAL HRT of RCID=240 collected
+# on 02/09/2026 to avoid noticeable change in already-computed AbsCal.
+HCAL_NORM = 9505.985
 
 
 def find_changes(x):
@@ -373,6 +382,44 @@ class AntennaPattern:
                     self.reference_epoch,
                     el_lut=self.el_lut, norm_weight=self.norm_weight,
                     rg_spacing_min=self.rg_spacing_min)
+                # now apply scalar that track total TX power variation
+                # over time per polarization only when norm_weight=True!
+                # The phase part (common phase among all TX channels) that is
+                # related to common components such as waveform generator and
+                # synthesizer is ignored given it is already taken into on RX
+                # side via BYPASS CAL as part of RX channel imbalance.
+                # Assuming linearly-polarized Co-pol channel which carries
+                # proper HPA cal data exists.
+                if self.norm_weight:
+                    txrx_pol = 2 * tx_lp
+                    if txrx_pol not in self.txrx_pols:
+                        log.warning(
+                            f'Co-pol {txrx_pol} does not exist for computing '
+                            'HPA scalar per linear pol! Tx power scaling '
+                            'will be skipped!')
+                    else:  # linear co-pol does exist, compute TX scalar
+                        hpa_avg, _ = compute_true_peak_correlator(
+                            raw=raw,
+                            txrx_pol=txrx_pol,
+                            calpath_type=CalPath.HPA,
+                            fixed_delay_phase=True,
+                        )
+                        # compute average power to get amplitude scalar to be
+                        # applied to TX channel adjustment factors (imbalances)
+                        # for simply active TX channels.
+                        if hpa_avg is not None:
+                            idx_tx_active = np.asarray(tx_trm.channels) - 1
+                            hpa_scalar = 1 / HCAL_NORM * np.sqrt(
+                                np.nanmean(np.abs(hpa_avg[idx_tx_active]) ** 2)
+                            )
+                            if hpa_scalar > 0:
+                                if self.channel_adj_fact_tx[tx_lp] is None:
+                                    self.channel_adj_fact_tx[tx_lp] = np.ones(
+                                        idx_tx_active.size, dtype='c16')
+                                self.channel_adj_fact_tx[tx_lp] = (
+                                    hpa_scalar *
+                                    self.channel_adj_fact_tx[tx_lp]
+                                )
 
     def form_pattern(self, tseq, slant_range: Linspace,
                      nearest: bool = False, txrx_pols=None):
