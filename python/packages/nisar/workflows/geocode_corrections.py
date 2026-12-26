@@ -259,8 +259,9 @@ def should_use_only_total_tec(cfg, ref_epoch, az_start, az_stop):
     Decide whether to use total TEC only or suborbital TEC.
     If `use_total_tec_only` is explicitly turned ON, processing will be forced
     to use total TEC only. If it's turned OFF, then the logic looks at the flag
-    `ignore_invalid_topside_tec`. If turned on, this inspects the topside
-    TEC data flags within the radar grid and decides whether to use topside TEC.
+    `ignore_invalid_topside_tec`. If enabled, reject the topside profile if
+    it exceeds total TEC or is flagged as low quality anywhere in the radar
+    grid, at either near or far range.
 
     Parameters
     ----------
@@ -298,15 +299,7 @@ def should_use_only_total_tec(cfg, ref_epoch, az_start, az_stop):
 
     with open(tec_path, 'r') as fin:
         tec_dict = json.load(fin)
-    # For compatibility, skip the check if `topTecNrDataFlag` or `topTecFrDataFlag`
-    # do not exist.
-    required_keys = {"topTecNrDataFlag", "topTecFrDataFlag"}
 
-    if not required_keys.issubset(tec_dict):
-        warning_channel.log(f'TopTEC Dataflag do not exist in IMAGEN TEC file: {tec_path}')
-        return False
-
-    # Start the investigation.
     if cfg['processing']['tec_correction']['ignore_invalid_topside_tec']:
         # Convert the TEC UTC times to seconds since the radar grid reference
         # epoch so they share the same time base as the azimuth time span.
@@ -314,11 +307,27 @@ def should_use_only_total_tec(cfg, ref_epoch, az_start, az_stop):
             [(isce3.core.DateTime(t_str) - ref_epoch).total_seconds()
              for t_str in tec_dict['utc']])
 
-        # Crop the topside TEC data flags to the TEC samples that fall within
+        # Restrict both checks to the TEC samples that fall within
         # the azimuth time span of the (decimated) radar grid.
         i_start = np.searchsorted(tec_t_since_epoch, az_start, side='left')
         i_stop = np.searchsorted(tec_t_since_epoch, az_stop, side='right')
         within_radar_grid = slice(i_start, i_stop)
+
+        # Subtracting a larger topside value would give negative suborbital
+        # TEC. This check also applies to older files without quality flags.
+        for edge in ('Nr', 'Fr'):
+            top = np.asarray(tec_dict[f'topTec{edge}'])[within_radar_grid]
+            total = np.asarray(tec_dict[f'totTec{edge}'])[within_radar_grid]
+            if np.any(top > total):
+                warning_channel.log(
+                    'Topside TEC exceeds total TEC within the radar grid; '
+                    'using total TEC only.')
+                return True
+
+        if not {'topTecNrDataFlag', 'topTecFrDataFlag'}.issubset(tec_dict):
+            warning_channel.log(
+                f'Topside TEC flags missing in IMAGEN TEC file: {tec_path}')
+            return False
 
         top_tec_flags = np.concatenate(
             [np.array(tec_dict['topTecNrDataFlag'])[within_radar_grid],
