@@ -12,7 +12,9 @@ from isce3.atmosphere.tec_product import (tec_lut2d_from_json_az,
                                           tec_lut2d_from_json_srg)
 import iscetest
 from nisar.products.readers import SLC
-from nisar.workflows.geocode_corrections import get_az_srg_corrections
+from nisar.workflows.geocode_corrections import (
+    get_az_srg_corrections, should_use_only_total_tec,
+)
 from nisar.workflows.gslc_runconfig import GSLCRunConfig
 
 
@@ -114,6 +116,34 @@ def _validate_lut(lut, orbit, radargrid, az_or_srg):
         # Check if outside radar grid time domain.
         assert not(radargrid.sensing_start < t < radargrid.sensing_stop), \
                f'{az_or_srg} LUT2d {start_or_stop} outside radar grid time domain'
+
+
+@pytest.mark.parametrize('side', ['Nr', 'Fr'])
+@pytest.mark.parametrize('with_flags', [True, False])
+def test_topside_exceeds_total_tec(tmp_path, side, with_flags):
+    path = tmp_path / 'tec.json'
+    params = dict(use_total_tec_only=False, ignore_invalid_topside_tec=True)
+    cfg = dict(dynamic_ancillary_file_group=dict(tec_file=str(path)),
+               processing=dict(tec_correction=params))
+    epoch = isce3.core.DateTime('2022-01-01T00:00:00')
+    values = dict(utc=[(epoch + isce3.core.TimeDelta(i)).isoformat()
+                       for i in range(4)])
+    for edge in ['Nr', 'Fr']:
+        values[f'totTec{edge}'] = [10, 10, 10, 10]
+        values[f'topTec{edge}'] = [11, 4, 10, 11]
+        if with_flags:
+            values[f'topTec{edge}DataFlag'] = [0, 0, 0, 0]
+
+    def use_total():
+        path.write_text(json.dumps(values))
+        return should_use_only_total_tec(cfg, epoch, 1.0, 2.0)
+
+    # Ignore out-of-grid samples and allow zero suborbital TEC.
+    assert not use_total()
+    values[f'topTec{side}'][1 if side == 'Nr' else 2] = 11
+    assert use_total()
+    params['ignore_invalid_topside_tec'] = False
+    assert not use_total()
 
 
 def test_geocode_corrections(unit_test_params):
